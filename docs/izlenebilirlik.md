@@ -9,7 +9,7 @@
 > docker compose exec app composer check                # PSR-12 + testler + PHPStan
 > ```
 
-Gereksinim numaraları `docs/Klinik Yönetim Sistemi SRS.pdf` (Aşama 1) belgesinden alınmıştır. İş kuralı numaraları
+Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmıştır. İş kuralı numaraları
 (K1–K12) `docs/tasarim.md` §1.6'dadır.
 
 ## Test altyapısı (tekrarlanabilirlik)
@@ -22,17 +22,17 @@ Gereksinim numaraları `docs/Klinik Yönetim Sistemi SRS.pdf` (Aşama 1) belgesi
 | Eşzamanlılık | Yalnızca `ConcurrentBookingTest` gerçek JSON + `flock` kullanır (iki ayrı PHP süreci aynı veriyi görmeli); geçici klasörde. |
 | Rastgelelik | Seed sabit tohumla (`mt_srand(2026)`) üretilir; testlerde rastgelelik yoktur (yalnızca dosya adı üretimi, sonucu kurala göre doğrulanır). |
 
-## 1. Fonksiyonel gereksinimler (SRS §3.3.1)
+## 1. Fonksiyonel gereksinimler (SRS §3)
 
 | FR | Gereksinim (özet) | Durum | Testler |
 | --- | --- | --- | --- |
 | FR1 | Poliklinik / doktor / tarihe göre randevu arama ve filtreleme | ✅ | `AccessControlTest::testSlotApiReturnsJsonGridForPatient` (haftalık ızgara), `RepositoryContractTest::testSearchJoinsNamesAndAppliesFilters`, `SlotGeneratorTest::testDaysWithoutScheduleProduceNoSlots` |
 | FR2 | Uygun saate randevu alma; dolu ise oluşturmama | ✅ | `AppointmentServiceTest::testPatientCanBookAnAvailableSlot`, `testSameSlotCannotBeBookedTwice`, `testCannotBookDuringLunchBreakOrOutsideSchedule`, `testCannotBookPastSlot` |
-| FR3 | Doktorun kayıt olması | ⚠️ Gerekçeli sapma | Herkesin kendini "doktor" olarak kaydedebilmesi güvenlik açığı olduğu için doktor hesabını **süper yönetici** açar. `SuperAdminTest::testAdminCreatesDoctorThatCanBeBookedAfterScheduleIsAdded`, `testStaffAccountValidation`. *SRS güncellenecek.* |
+| FR3 | Doktor hesabını süper yöneticinin açması | ✅ | Herkesin kendini "doktor" olarak kaydedebilmesi güvenlik açığı olduğu için doktor hesabını **süper yönetici** açar. `SuperAdminTest::testAdminCreatesDoctorThatCanBeBookedAfterScheduleIsAdded`, `testStaffAccountValidation`. |
 | FR4 | Hasta randevusunu başlangıçtan **en az 1 saat önce** iptal edebilir | ✅ | `AppointmentServiceTest::testPatientMustCancelAtLeastOneHourBeforeStart` (**sınır: 60 dk kabul, 59 dk red**), `testPatientCannotRescheduleWithinOneHourButSecretaryCanCancel`, `testCancelFreesTheSlotAndSecretaryCanCancel` |
 | FR5 | İptal öncesi onay | ✅ (arayüz) | İptal formlarında `confirm()` onayı; onay verilmezse istek gönderilmez. Tarayıcı davranışı olduğu için PHPUnit testi yok, elle doğrulandı. |
 | FR6 | Doktor çalışma günleri, saatleri, öğle arası, randevu süresi | ⚠️ Kısmen | Takvim **sekreter / yönetici** tarafından tanımlanır (FR14); doktorun kendisi düzenleyemez, randevu süresi hesap açılırken belirlenir. Slot kuralları: `SlotGeneratorTest` (7 test), `ScheduleServiceTest::testOverlappingRowOnTheSameDayIsRejected`, `testInvalidTimesAreReportedPerField` |
-| FR7 | Sekreterin kayıt olması | ⚠️ Gerekçeli sapma | FR3 ile aynı gerekçe: sekreter hesabını süper yönetici açar. `SuperAdminTest::testStaffAccountValidation`, `testAdminUsernameIsReservedInTheDecoratedRepository`. *SRS güncellenecek.* |
+| FR7 | Sekreter hesabını süper yöneticinin açması | ✅ | FR3 ile aynı gerekçe: sekreter hesabını süper yönetici açar. `SuperAdminTest::testStaffAccountValidation`, `testAdminUsernameIsReservedInTheDecoratedRepository`. |
 | FR8 | Sekreter yetkilendirme ve erişim kontrolü | ✅ | `AccessControlTest::testEachRoleIsLimitedToItsOwnPanels`, `testGuestIsRedirectedToLoginAndApiReturns401`, `SuperAdminTest::testOtherRolesCannotUseAdminEndpoints` |
 | FR9 | İptalde bekleme listesindeki sıradaki hastaya teklif; kabulde slot hâlâ boşsa randevu | ✅ | `WaitlistServiceTest::testCancellationOffersTheSlotToFirstPatientInQueue`, `testAcceptingOfferCreatesAppointment`, `testAcceptWhenSlotWasTakenMeanwhileKeepsPatientInQueue`, `testDeclinedOfferMovesToNextPatient`, `testExpiredOfferMovesToNextPatientAfter30Minutes` (**sınır: 29. dk geçerli, 31. dk düşer**), `testOfferRespectsDesiredDate`, `testNoOfferWhenQueueIsEmpty` |
 | FR10 | Eşzamanlı isteklerden yalnızca biri başarılı | ✅ | `ConcurrentBookingTest::testOnlyOneOfTwoSimultaneousRequestsIsAccepted` (iki ayrı PHP süreci), `testWithoutLockingBothRequestsAreWronglyAccepted` (kontrol), `AppointmentServiceTest::testSameSlotCannotBeBookedTwice` |
@@ -46,7 +46,7 @@ Gereksinim numaraları `docs/Klinik Yönetim Sistemi SRS.pdf` (Aşama 1) belgesi
 | FR18 | Doktorun çalışma takvimini güncellemesi | ❌ Yok | Takvim yalnızca sekreter / yönetici tarafından güncellenir (FR14). Aşama 3 adayı. |
 | FR19 | Hasta kaydı; aynı e-posta ve eksik alan reddi | ✅ | `AuthServiceTest::testRegisterHashesPasswordAndLogsPatientIn`, `testInvalidRegistrationReportsEachField`, `testEmailMustBeUnique` |
 
-## 2. Fonksiyonel olmayan gereksinimler (SRS §3.3.2)
+## 2. Fonksiyonel olmayan gereksinimler (SRS §4)
 
 | NFR | Gereksinim | Durum | Testler / kanıt |
 | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ Gereksinim numaraları `docs/Klinik Yönetim Sistemi SRS.pdf` (Aşama 1) belgesi
 | NFR2 | Parolalar açık metin saklanmaz (bcrypt/Argon2id) | ✅ | `AuthServiceTest::testRegisterHashesPasswordAndLogsPatientIn` (`password_hash` / `password_verify`); süper yönetici şifresi de koda yalnızca hash olarak yazılır |
 | NFR3 | Doğru HTTP durum kodları | ✅ | `RouterTest::testUnknownPathThrows404WithoutEchoingThePath` (404), `testWrongMethodThrows405WithAllowHeader` (405), `AccessControlTest` (302/401/403), `SuperAdminTest::testAdminCreatesDepartmentViaJsonAndDuplicateIsRejected` (201/422) |
 | NFR4 | 100 eşzamanlı girişte ≤ 3 sn | ⏳ Ölçülmedi | Yük testi Aşama 2 kapsamında yapılmadı. |
-| NFR5 | Parola 6 ayda bir süresi dolar | ❌ Yok | Parola değiştirme ve süre dolumu Aşama 2'de yapılmadı. (SRS'teki Meter/Must satırları NFR4'ten kopyalanmış görünüyor; SRS'te düzeltilecek.) |
+| NFR5 | Parola 6 ayda bir süresi dolar | ❌ Yok | Parola değiştirme ve süre dolumu Aşama 2'de yapılmadı. |
 
 ## 3. Çekirdek problem — sunumda kanıtlanacaklar
 
