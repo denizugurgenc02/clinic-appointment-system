@@ -6,11 +6,12 @@ namespace App\Repository\Mysql;
 
 use App\Model\Enum\UserRole;
 use App\Model\User;
+use DateTimeImmutable;
 use App\Repository\Contract\UserRepositoryInterface;
 
 final class PdoUserRepository implements UserRepositoryInterface
 {
-    private const SELECT = 'SELECT u.id, u.name, u.email, u.password_hash, u.role, u.photo_path, u.created_at FROM users u';
+    private const SELECT = 'SELECT u.id, u.name, u.email, u.password_hash, u.role, u.photo_path, u.created_at, u.password_changed_at FROM users u';
 
     public function __construct(private readonly Database $db)
     {
@@ -39,6 +40,14 @@ final class PdoUserRepository implements UserRepositoryInterface
         $this->db->execute('UPDATE users SET photo_path = ? WHERE id = ?', [$photoPath, $userId]);
     }
 
+    public function updatePassword(int $userId, string $passwordHash, DateTimeImmutable $changedAt): void
+    {
+        $this->db->execute(
+            'UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?',
+            [$passwordHash, Row::formatDate($changedAt), $userId],
+        );
+    }
+
     /**
      * @param array<string, mixed>|null $row
      */
@@ -52,6 +61,7 @@ final class PdoUserRepository implements UserRepositoryInterface
             UserRole::from(Row::string($row, 'role')),
             Row::nullableString($row, 'photo_path'),
             Row::date($row, 'created_at'),
+            Row::date($row, 'password_changed_at'),
         );
     }
 }

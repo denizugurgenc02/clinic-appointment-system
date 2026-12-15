@@ -51,7 +51,7 @@ final class AuthService
         if (preg_match('/^[0-9 +()\-]{10,20}$/', $phone) !== 1) {
             $errors['phone'] = 'Telefon 10-20 haneli olmalı (ör. 0555 123 45 67).';
         }
-        if (mb_strlen($password) < 8 || preg_match('/[A-Za-z]/', $password) !== 1 || preg_match('/\d/', $password) !== 1) {
+        if (!PasswordPolicy::isStrong($password)) {
             $errors['password'] = 'Şifre en az 8 karakter olmalı ve harf ile rakam içermeli.';
         } elseif ($password !== $passwordConfirmation) {
             $errors['password_confirmation'] = 'Şifreler eşleşmiyor.';
@@ -88,6 +88,46 @@ final class AuthService
         $this->startSession($user);
 
         return $user;
+    }
+
+    /**
+     * NFR5: kullanıcı kendi parolasını değiştirir; altı aylık süre yeniden başlar.
+     * Mevcut parola doğrulanır, yeni parola eskisiyle aynı olamaz. Süper yöneticinin parolası .env dosyasındadır.
+     *
+     * @throws ValidationException alan hataları
+     * @throws DomainRuleException süper yönetici için
+     */
+    public function changePassword(User $user, string $current, string $new, string $confirmation): void
+    {
+        if ($user->hasFullAccess()) {
+            throw new DomainRuleException('Yönetici parolası .env dosyasından değiştirilir.');
+        }
+
+        $this->tx->run(function () use ($user, $current, $new, $confirmation): void {
+            // Kilitli okuma: eşzamanlı iki değişiklik aynı eski parolayla geçemez
+            $stored = $this->users->find($user->id()) ?? throw new DomainRuleException('Hesap bulunamadı.');
+
+            $errors = [];
+            if (!password_verify($current, $stored->passwordHash)) {
+                $errors['current_password'] = 'Mevcut parola hatalı.';
+            } elseif (!PasswordPolicy::isStrong($new)) {
+                $errors['password'] = 'Yeni parola en az 8 karakter olmalı ve harf ile rakam içermeli.';
+            } elseif (password_verify($new, $stored->passwordHash)) {
+                $errors['password'] = 'Yeni parola eskisiyle aynı olamaz.';
+            } elseif ($new !== $confirmation) {
+                $errors['password_confirmation'] = 'Parolalar eşleşmiyor.';
+            }
+
+            if ($errors !== []) {
+                throw new ValidationException($errors);
+            }
+
+            $this->users->updatePassword($stored->id(), password_hash($new, PASSWORD_DEFAULT), $this->clock->now());
+        });
+
+        // Eski oturum kimliği ile yeni parola birlikte yaşamasın
+        $this->session->regenerate();
+        $this->refresh();
     }
 
     public function logout(): void

@@ -17,6 +17,9 @@
                 <?php endif; ?>
                 <h2 class="h5 mb-0"><?= e($user->name) ?></h2>
                 <p class="text-muted small mb-0"><?= e($user->email) ?> &middot; <?= e($user->role->label()) ?></p>
+                <?php if (!$user->hasFullAccess()): ?>
+                    <a href="/profile/password" class="btn btn-sm btn-outline-secondary mt-3">Parola Değiştir</a>
+                <?php endif; ?>
             </div>
         </div>
     </div>

@@ -29,6 +29,7 @@ use App\Repository\Mysql\PdoTransactionManager;
 use App\Repository\Mysql\PdoUserRepository;
 use App\Repository\Mysql\PdoWaitlistRepository;
 use App\Service\AppointmentService;
+use App\Service\PasswordPolicy;
 use App\Service\ProfilePhotoService;
 use App\Service\SlotGenerator;
 use App\Service\SlotService;
@@ -119,6 +120,12 @@ return static function (Container $c, Config $config): void {
         $c->get(TransactionManagerInterface::class),
         $c->get(ClockInterface::class),
         $config->int('waitlist_offer_minutes', 30),
+    ));
+
+    $c->singleton(PasswordPolicy::class, static fn (Container $c): PasswordPolicy => new PasswordPolicy(
+        $c->get(ClockInterface::class),
+        $config->int('password_valid_months', 6),
+        $config->int('password_warning_days', 14),
     ));
 
     $c->singleton(ProfilePhotoService::class, static function (Container $c) use ($config): ProfilePhotoService {

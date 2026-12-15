@@ -19,6 +19,10 @@ return [
     // FR4: hasta randevusunu başlangıçtan en az bu kadar dakika önce iptal edebilir / değiştirebilir
     'cancellation_notice_minutes' => 60,
 
+    // NFR5: parola geçerlilik süresi (ay) ve süre dolmadan kaç gün önce uyarılacağı
+    'password_valid_months' => 6,
+    'password_warning_days' => 14,
+
     // Slot ızgarasında gösterilecek ileri hafta sayısı
     'booking_horizon_weeks' => 4,
 

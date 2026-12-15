@@ -43,7 +43,7 @@ final class AccessControlTest extends AppTestCase
     private function secretary(): User
     {
         return $this->get(UserRepositoryInterface::class)->create(
-            new User(null, 'Sekreter', 'sekreter@test.local', 'x', UserRole::Secretary),
+            new User(null, 'Sekreter', 'sekreter@test.local', 'x', UserRole::Secretary, null, $this->clock->now()),
         );
     }
 
@@ -205,5 +205,90 @@ final class AccessControlTest extends AppTestCase
         self::assertSame(200, $secretary->status());
         self::assertStringContainsString('Sahip Hasta', $secretary->body(), 'Sekreter hasta bilgisini de görür');
         self::assertSame(403, $this->request('GET', '/appointments/' . $id, $doctor->id())->status());
+    }
+
+    /**
+     * Süresi dolmuş hesaplar: [kullanıcı kimliği, ana sayfa yolu].
+     *
+     * @return list<array{0: int, 1: string}>
+     */
+    private function expiredAccounts(): array
+    {
+        $users = $this->get(UserRepositoryInterface::class);
+        $accounts = [
+            [$this->patient()->id(), '/appointments'],
+            [$this->doctor()->id(), '/doctor'],
+            [$this->secretary()->id(), '/secretary'],
+        ];
+        foreach ($accounts as [$id]) {
+            $users->updatePassword($id, 'x', $this->clock->now());
+        }
+
+        $this->clock->advance('P6M'); // tam altı ay: süre dolmuş
+
+        return $accounts;
+    }
+
+    public function testExpiredPasswordLimitsEveryRoleToThePasswordPageAndLogout(): void
+    {
+        foreach ($this->expiredAccounts() as [$userId, $home]) {
+            $blocked = $this->request('GET', $home, $userId);
+            self::assertSame([302, '/profile/password'], [$blocked->status(), $blocked->header('Location')], $home);
+            self::assertSame(200, $this->request('GET', '/profile/password', $userId)->status());
+            self::assertSame('/login', $this->request('POST', '/logout', $userId)->header('Location'), 'Çıkış engellenmez');
+
+            $json = $this->app->handle(new Request('GET', '/api/slots', ['doctor_id' => '1'], ['_csrf' => self::CSRF], [], ['accept' => 'application/json']));
+            self::assertSame(401, $json->status(), 'Oturumsuz JSON isteği değişmez');
+        }
+    }
+
+    public function testExpiredPasswordBlocksStateChangingRequestsToo(): void
+    {
+        $doctor = $this->doctor();
+        $patient = $this->patient();
+        $this->get(UserRepositoryInterface::class)->updatePassword($patient->id(), 'x', $this->clock->now());
+        $this->clock->advance('P6M');
+
+        $response = $this->request('POST', '/appointments', $patient->id(), ['doctor_id' => (string) $doctor->id(), 'starts_at' => '2027-05-17T10:00']);
+
+        self::assertSame('/profile/password', $response->header('Location'));
+        self::assertSame([], $this->get(AppointmentService::class)->forPatient($patient->id()), 'Randevu oluşmamalı');
+    }
+
+    public function testChangingTheExpiredPasswordOverHttpRestoresAccess(): void
+    {
+        $patient = $this->patient();
+        $this->get(UserRepositoryInterface::class)->updatePassword($patient->id(), password_hash('Hasta1234', PASSWORD_DEFAULT, ['cost' => 4]), $this->clock->now());
+        $this->clock->advance('P6M1D');
+        self::assertSame(302, $this->request('GET', '/appointments', $patient->id())->status());
+
+        $weak = $this->request('POST', '/profile/password', $patient->id(), ['current_password' => 'Hasta1234', 'password' => 'Hasta1234', 'password_confirmation' => 'Hasta1234']);
+        self::assertSame('/profile/password', $weak->header('Location'), 'Aynı parola kabul edilmez');
+        self::assertSame(302, $this->request('GET', '/appointments', $patient->id())->status(), 'Erişim hâlâ kapalı');
+
+        $done = $this->request('POST', '/profile/password', $patient->id(), ['current_password' => 'Hasta1234', 'password' => 'YeniSifre99', 'password_confirmation' => 'YeniSifre99']);
+        self::assertSame('/appointments', $done->header('Location'));
+        self::assertSame(200, $this->request('GET', '/appointments', $patient->id())->status());
+    }
+
+    public function testWarningShowsOnlyInTheLastTwoWeeks(): void
+    {
+        $patient = $this->patient(); // parola NOW'da belirlendi, süre 2027-05-16 08:00'de dolar
+
+        $this->clock->set(self::at('2027-05-01 08:00'));
+        self::assertStringNotContainsString('süresi', $this->request('GET', '/appointments', $patient->id())->body());
+
+        $this->clock->set(self::at('2027-05-02 08:00'));
+        $page = $this->request('GET', '/appointments', $patient->id());
+        self::assertSame(200, $page->status(), 'Uyarı erişimi kapatmaz');
+        self::assertStringContainsString('Parolanızın süresi 14 gün sonra doluyor', $page->body());
+    }
+
+    public function testSuperAdminPasswordNeverExpires(): void
+    {
+        $this->clock->advance('P5Y');
+
+        self::assertSame(200, $this->request('GET', '/admin', 0)->status());
+        self::assertSame(302, $this->request('GET', '/profile/password', 0)->status(), 'Yönetici parolası .env ile değişir');
     }
 }

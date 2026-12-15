@@ -63,6 +63,15 @@ final class SuperAdminUserRepository implements UserRepositoryInterface
         $this->inner->updatePhoto($userId, $photoPath);
     }
 
+    public function updatePassword(int $userId, string $passwordHash, \DateTimeImmutable $changedAt): void
+    {
+        if ($userId === self::ID) {
+            throw new DomainException('Yerleşik yönetici parolası .env dosyasından değiştirilir.');
+        }
+
+        $this->inner->updatePassword($userId, $passwordHash, $changedAt);
+    }
+
     private function superAdmin(): User
     {
         return new User(self::ID, $this->name, $this->username, $this->passwordHash, UserRole::SuperAdmin);

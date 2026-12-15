@@ -16,7 +16,7 @@ use App\Service\ProfilePhotoService;
 use DomainException;
 
 /**
- * Profil ve profil fotoğrafı (güvenli dosya yükleme).
+ * Profil, profil fotoğrafı (güvenli dosya yükleme) ve parola değiştirme.
  */
 final class ProfileController extends AbstractController
 {
@@ -32,6 +32,44 @@ final class ProfileController extends AbstractController
     public function show(Request $request): Response
     {
         return $this->render('profile/index', ['title' => 'Profilim', 'user' => $this->user()]);
+    }
+
+    /**
+     * GET /profile/password — parola değiştirme (süresi dolmuş hesabın tek açık ekranı)
+     */
+    public function passwordForm(Request $request): Response
+    {
+        $user = $this->user();
+        if ($user->hasFullAccess()) {
+            $this->session->flash('info', 'Yönetici parolası .env dosyasından değiştirilir.');
+
+            return $this->redirect($user->role->homePath());
+        }
+
+        return $this->render('profile/password', ['title' => 'Parola Değiştir']);
+    }
+
+    /**
+     * POST /profile/password
+     */
+    public function changePassword(Request $request): Response
+    {
+        $user = $this->user();
+
+        try {
+            $this->auth->changePassword(
+                $user,
+                $request->input('current_password') ?? '',
+                $request->input('password') ?? '',
+                $request->input('password_confirmation') ?? '',
+            );
+        } catch (DomainException $e) {
+            return $this->failed($request, $e, '/profile/password');
+        }
+
+        $this->success('Parolanız değiştirildi. Yeni parolanız altı ay geçerlidir.');
+
+        return $this->redirect($user->role->homePath());
     }
 
     public function uploadPhoto(Request $request): Response

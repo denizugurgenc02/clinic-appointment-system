@@ -161,6 +161,8 @@ abstract class AppTestCase extends TestCase
             $departmentId,
             'Uzm. Dr.',
             $slotMinutes,
+            null,
+            $this->clock->now(),
         ));
 
         $rows ??= [];

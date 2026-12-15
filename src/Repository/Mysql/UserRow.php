@@ -18,16 +18,19 @@ final class UserRow
 
     public static function insert(Database $db, User $user): int
     {
+        $created = $user->createdAt ?? new DateTimeImmutable();
+
         try {
             return $db->insert(
-                'INSERT INTO users (name, email, password_hash, role, photo_path, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                'INSERT INTO users (name, email, password_hash, role, photo_path, created_at, password_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
                 [
                     $user->name,
                     $user->email,
                     $user->passwordHash,
                     $user->role->value,
                     $user->photoPath,
-                    Row::formatDate($user->createdAt ?? new DateTimeImmutable()),
+                    Row::formatDate($created),
+                    Row::formatDate($user->passwordChangedAt ?? $created),
                 ],
             );
         } catch (PDOException $e) {

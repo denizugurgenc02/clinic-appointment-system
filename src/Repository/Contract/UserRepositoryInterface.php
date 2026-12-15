@@ -18,4 +18,9 @@ interface UserRepositoryInterface
     public function create(User $user): User;
 
     public function updatePhoto(int $userId, ?string $photoPath): void;
+
+    /**
+     * Yeni parola özetini ve belirlenme anını (NFR5 süresinin başlangıcı) kaydeder.
+     */
+    public function updatePassword(int $userId, string $passwordHash, \DateTimeImmutable $changedAt): void;
 }

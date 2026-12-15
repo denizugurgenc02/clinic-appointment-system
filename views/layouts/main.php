@@ -95,6 +95,13 @@ $menu = match ($currentUser?->role) {
 </nav>
 
 <main class="container py-4 flex-grow-1">
+    <?php if (isset($passwordDaysLeft)): ?>
+        <div class="alert alert-warning" role="alert">
+            Parolanızın süresi <?= e($passwordDaysLeft) ?> gün sonra doluyor.
+            <a href="/profile/password" class="alert-link">Şimdi değiştirin</a>.
+        </div>
+    <?php endif; ?>
+
     <?php foreach ($flashes as $type => $messages): ?>
         <?php foreach ($messages as $message): ?>
             <div class="alert alert-<?= e($type) ?> alert-dismissible fade show" role="alert">

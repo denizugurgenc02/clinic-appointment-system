@@ -45,4 +45,12 @@ final class InMemoryUserRepository implements UserRepositoryInterface
             $this->db->users[$userId]->photoPath = $photoPath;
         }
     }
+
+    public function updatePassword(int $userId, string $passwordHash, \DateTimeImmutable $changedAt): void
+    {
+        if (isset($this->db->users[$userId])) {
+            $this->db->users[$userId]->passwordHash = $passwordHash;
+            $this->db->users[$userId]->passwordChangedAt = $changedAt;
+        }
+    }
 }

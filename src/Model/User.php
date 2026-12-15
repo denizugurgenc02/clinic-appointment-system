@@ -21,6 +21,8 @@ class User
         public readonly UserRole $role,
         public ?string $photoPath = null,
         public ?DateTimeImmutable $createdAt = null,
+        /** NFR5: parolanın en son belirlendiği an; null ise oluşturulma tarihi esas alınır */
+        public ?DateTimeImmutable $passwordChangedAt = null,
     ) {
     }
 

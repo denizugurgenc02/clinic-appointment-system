@@ -17,6 +17,7 @@ use App\Controller\SecretaryController;
 use App\Controller\WaitlistController;
 use App\Core\Middleware\CsrfMiddleware;
 use App\Core\Router\Router;
+use App\Middleware\EnforcePasswordExpiry;
 use App\Middleware\RequireAuthenticated;
 use App\Middleware\RequireDoctor;
 use App\Middleware\RequirePatient;
@@ -28,13 +29,14 @@ use App\Middleware\ShareCurrentUser;
 /*
  * URL -> Controller::metot eşlemeleri.
  *
- * Global: CSRF (GET dışı her istek) + oturumdaki kullanıcının görünümlere paylaşılması.
+ * Global: CSRF (GET dışı her istek) + oturumdaki kullanıcının görünümlere paylaşılması + parola süresi denetimi (NFR5).
  * Rol kontrolü her rotada ->middleware(Require...) ile yapılır; sahiplik kontrolü serviste.
  */
 
 return static function (Router $router): void {
     $router->addGlobalMiddleware(CsrfMiddleware::class);
     $router->addGlobalMiddleware(ShareCurrentUser::class);
+    $router->addGlobalMiddleware(EnforcePasswordExpiry::class);
 
     // --- Herkese açık ---------------------------------------------------------------------
     $router->get('/', [HomeController::class, 'index']);
@@ -99,5 +101,7 @@ return static function (Router $router): void {
     // --- Profil ---------------------------------------------------------------------------
     $router->get('/profile', [ProfileController::class, 'show'])->middleware(RequireAuthenticated::class);
     $router->post('/profile/photo', [ProfileController::class, 'uploadPhoto'])->middleware(RequireAuthenticated::class);
+    $router->get('/profile/password', [ProfileController::class, 'passwordForm'])->middleware(RequireAuthenticated::class);
+    $router->post('/profile/password', [ProfileController::class, 'changePassword'])->middleware(RequireAuthenticated::class);
     $router->get('/users/{id}/photo', [ProfileController::class, 'photo'])->middleware(RequireAuthenticated::class);
 };
