@@ -71,6 +71,7 @@ final class PdoAppointmentRepository implements AppointmentRepositoryInterface
         }
 
         $conditions = [
+            'a.id = ?' => $filter->appointmentId,
             'a.patient_id = ?' => $filter->patientId,
             'a.doctor_id = ?' => $filter->doctorId,
             'd.department_id = ?' => $filter->departmentId,

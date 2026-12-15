@@ -78,7 +78,7 @@ use App\Model\Enum\AppointmentStatus;
             <?php foreach ($rows as $row): ?>
                 <?php $a = $row->appointment; ?>
                 <tr>
-                    <td class="text-nowrap"><?= e($a->startsAt->format('d.m.Y')) ?><div class="small text-muted"><?= e($a->startsAt->format('H:i')) ?></div></td>
+                    <td class="text-nowrap"><a href="/appointments/<?= e($a->id) ?>" title="Randevu detayı"><?= e($a->startsAt->format('d.m.Y')) ?></a><div class="small text-muted"><?= e($a->startsAt->format('H:i')) ?></div></td>
                     <td><?= e($row->patientName) ?><div class="small text-muted"><?= e($row->patientPhone) ?></div>
                         <div class="small text-muted d-md-none"><?= e($row->doctorName) ?></div></td>
                     <td class="d-none d-md-table-cell"><?= e($row->doctorName) ?><div class="small text-muted"><?= e($row->departmentName) ?></div></td>

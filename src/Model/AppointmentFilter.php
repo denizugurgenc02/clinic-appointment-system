@@ -23,6 +23,7 @@ final class AppointmentFilter
         public readonly ?DateTimeImmutable $dateFrom = null,
         /** Dahil, gün sonu */
         public readonly ?DateTimeImmutable $dateTo = null,
+        public readonly ?int $appointmentId = null,
     ) {
     }
 }

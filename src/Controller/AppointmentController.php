@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\Clock\ClockInterface;
+use App\Core\Exception\HttpException;
 use App\Core\Http\Request;
 use App\Core\Http\Response;
 use App\Core\Session\Session;
@@ -17,7 +18,7 @@ use App\Service\WaitlistService;
 use DomainException;
 
 /**
- * Hastanın randevu ekranları: randevu al, randevularım, tarih değiştir, iptal.
+ * Hastanın randevu ekranları: randevu al, randevularım, detay, tarih değiştir, iptal.
  */
 final class AppointmentController extends AbstractController
 {
@@ -94,6 +95,29 @@ final class AppointmentController extends AbstractController
             'waitlist' => $this->waitlist->forPatient($user->id()),
             'now' => $now,
             'cancelNotice' => $this->appointments->cancellationNoticeFor($user),
+        ]);
+    }
+
+    /**
+     * GET /appointments/{id} — randevu detayı (FR13): hasta yalnızca kendi randevusunu, sekreter hepsini görür
+     */
+    public function show(Request $request): Response
+    {
+        try {
+            $details = $this->appointments->detailsFor(self::requireInt($request->param('id'), 'id'), $this->user());
+        } catch (DomainException) {
+            // Başkasının randevusu ile olmayan randevu aynı yanıtı verir: id denenerek bilgi edinilemez
+            throw HttpException::notFound('Randevu bulunamadı.');
+        }
+
+        return $this->render('appointments/show', [
+            'title' => 'Randevu Detayı',
+            'details' => $details,
+            'isPatient' => $this->user()->is(UserRole::Patient),
+            'canChange' => $details->appointment->canBeCancelled(
+                $this->clock->now(),
+                $this->appointments->cancellationNoticeFor($this->user()),
+            ),
         ]);
     }
 

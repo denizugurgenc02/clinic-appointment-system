@@ -53,6 +53,7 @@ return static function (Router $router): void {
     $router->get('/appointments', [AppointmentController::class, 'index'])->middleware(RequirePatient::class);
     $router->get('/appointments/book', [AppointmentController::class, 'create'])->middleware(RequirePatient::class);
     $router->post('/appointments', [AppointmentController::class, 'store'])->middleware(RequirePatient::class);
+    $router->get('/appointments/{id}', [AppointmentController::class, 'show'])->middleware(RequirePatientOrSecretary::class);
     $router->get('/appointments/{id}/reschedule', [AppointmentController::class, 'edit'])->middleware(RequirePatientOrSecretary::class);
     $router->post('/appointments/{id}/reschedule', [AppointmentController::class, 'reschedule'])->middleware(RequirePatientOrSecretary::class);
     $router->post('/appointments/{id}/cancel', [AppointmentController::class, 'cancel'])->middleware(RequirePatientOrSecretary::class);

@@ -65,6 +65,7 @@ $offers = array_filter($waitlist, static fn ($w) => $w->entry->status === Waitli
                         <?php endif; ?>
                         <?php if ($a->canBeCancelled($now, $cancelNotice)): ?>
                             <div class="d-flex flex-wrap gap-2">
+                                <a class="btn btn-sm btn-primary" href="/appointments/<?= e($a->id) ?>">Detay</a>
                                 <a class="btn btn-sm btn-outline-primary" href="/appointments/<?= e($a->id) ?>/reschedule">Tarihi Değiştir</a>
                                 <form method="post" action="/appointments/<?= e($a->id) ?>/cancel"
                                       onsubmit="return confirm('Randevuyu iptal etmek istediğinize emin misiniz?');">
@@ -77,6 +78,7 @@ $offers = array_filter($waitlist, static fn ($w) => $w->entry->status === Waitli
                             </p>
                         <?php else: ?>
                             <p class="small text-muted mb-0">Randevuya <?= e($cancelNotice) ?> dakikadan az kaldığı için iptal/değişiklik yapılamaz. Gerekirse kliniği arayın.</p>
+                            <a class="btn btn-sm btn-primary mt-2" href="/appointments/<?= e($a->id) ?>">Detay</a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -120,13 +122,14 @@ $offers = array_filter($waitlist, static fn ($w) => $w->entry->status === Waitli
 <?php else: ?>
     <div class="table-responsive">
         <table class="table table-sm align-middle bg-white">
-            <thead><tr><th>Tarih</th><th>Doktor</th><th>Durum</th></tr></thead>
+            <thead><tr><th>Tarih</th><th>Doktor</th><th>Durum</th><th></th></tr></thead>
             <tbody>
             <?php foreach ($past as $row): ?>
                 <tr>
                     <td><?= e($row->appointment->startsAt->format('d.m.Y H:i')) ?></td>
                     <td><?= e($row->doctorName) ?><div class="small text-muted"><?= e($row->departmentName) ?></div></td>
                     <td><span class="badge text-bg-<?= e($row->appointment->status->color()) ?>"><?= e($row->appointment->status->label()) ?></span></td>
+                    <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/appointments/<?= e($row->appointment->id) ?>">Detay</a></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

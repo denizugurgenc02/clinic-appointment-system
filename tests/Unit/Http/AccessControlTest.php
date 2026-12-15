@@ -163,4 +163,47 @@ final class AccessControlTest extends AppTestCase
         self::assertStringContainsString('09:00 - 10:30', $html);
         self::assertStringContainsString('value="45"', $html);
     }
+
+    public function testPatientOpensDetailsOfActiveAndCancelledAppointments(): void
+    {
+        $doctor = $this->doctor('Zeynep Demir');
+        $me = $this->patient('Benim Adım');
+        $service = $this->get(AppointmentService::class);
+        $active = $service->book($me->id(), $doctor->id(), self::at('2026-11-17 10:00'), '<b>Kontrol</b> muayenesi');
+        $cancelled = $service->book($me->id(), $doctor->id(), self::at('2026-11-18 11:00'));
+        $service->cancel($cancelled->id(), $me);
+
+        $list = $this->request('GET', '/appointments', $me->id())->body();
+        self::assertStringContainsString('href="/appointments/' . $active->id() . '"', $list, 'Yaklaşan randevuda Detay düğmesi');
+        self::assertStringContainsString('href="/appointments/' . $cancelled->id() . '"', $list, 'İptal edilende Detay düğmesi');
+
+        $page = $this->request('GET', '/appointments/' . $active->id(), $me->id());
+        self::assertSame(200, $page->status());
+        foreach (['17.11.2026', '10:00 - 10:30', 'Zeynep Demir', '&lt;b&gt;Kontrol&lt;/b&gt; muayenesi', 'İptal Et'] as $text) {
+            self::assertStringContainsString($text, $page->body());
+        }
+
+        $page = $this->request('GET', '/appointments/' . $cancelled->id(), $me->id())->body();
+        self::assertStringContainsString('İptal edildi', $page);
+        self::assertStringContainsString('16.11.2026 08:00', $page, 'İptal zamanı gösterilir');
+        self::assertStringNotContainsString('İptal Et', $page, 'Kapanmış randevuda işlem düğmesi olmaz');
+    }
+
+    public function testDetailsOfSomeoneElsesAppointmentLookLikeAMissingPage(): void
+    {
+        $doctor = $this->doctor();
+        $owner = $this->patient('Sahip Hasta');
+        $id = $this->get(AppointmentService::class)->book($owner->id(), $doctor->id(), self::at('2026-11-17 10:00'))->id();
+
+        $foreign = $this->request('GET', '/appointments/' . $id, $this->patient('Meraklı')->id());
+        $missing = $this->request('GET', '/appointments/' . ($id + 999), $owner->id());
+
+        self::assertSame([404, 404], [$foreign->status(), $missing->status()], 'Randevunun var olduğu bile belli olmaz');
+        self::assertStringNotContainsString('Sahip Hasta', $foreign->body());
+
+        $secretary = $this->request('GET', '/appointments/' . $id, $this->secretary()->id());
+        self::assertSame(200, $secretary->status());
+        self::assertStringContainsString('Sahip Hasta', $secretary->body(), 'Sekreter hasta bilgisini de görür');
+        self::assertSame(403, $this->request('GET', '/appointments/' . $id, $doctor->id())->status());
+    }
 }

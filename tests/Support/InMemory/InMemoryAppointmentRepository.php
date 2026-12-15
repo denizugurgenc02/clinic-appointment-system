@@ -55,7 +55,8 @@ final class InMemoryAppointmentRepository implements AppointmentRepositoryInterf
                 continue;
             }
 
-            $matches = ($filter->patientId === null || $appointment->patientId === $filter->patientId)
+            $matches = ($filter->appointmentId === null || $appointment->id === $filter->appointmentId)
+                && ($filter->patientId === null || $appointment->patientId === $filter->patientId)
                 && ($filter->doctorId === null || $appointment->doctorId === $filter->doctorId)
                 && ($filter->departmentId === null || $doctor->departmentId === $filter->departmentId)
                 && ($filter->status === null || $appointment->status === $filter->status)

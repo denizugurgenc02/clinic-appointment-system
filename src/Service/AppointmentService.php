@@ -167,13 +167,8 @@ final class AppointmentService
     {
         $appointment = $this->findManageable($appointmentId, $actor);
 
-        foreach ($this->appointments->search(new AppointmentFilter(patientId: $appointment->patientId)) as $details) {
-            if ($details->appointment->id === $appointment->id) {
-                return $details;
-            }
-        }
-
-        throw new NotFoundException('Randevu bulunamadı.');
+        return $this->appointments->search(new AppointmentFilter(appointmentId: $appointment->id))[0]
+            ?? throw new NotFoundException('Randevu bulunamadı.');
     }
 
     /**
