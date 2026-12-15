@@ -1,5 +1,7 @@
 # Aşama 2 Süreç Raporu — Klinik Randevu Sistemi
 
+> **Tarihsel belge.** Bu rapor Aşama 2'yi anlatır; JSON veri katmanı Aşama 3'te kaldırılıp yerini PDO + MySQL aldı. Aşama 3 çalışması `docs/ai-gunlugu/` altındaki #006 ve #007 oturumlarında kayıtlıdır.
+
 > Bu rapordaki iş dağılımı ve katkı bilgileri GitHub deposundaki commit, pull request ve issue kayıtlarından
 > (10.11.2026 itibarıyla) derlenmiştir.
 

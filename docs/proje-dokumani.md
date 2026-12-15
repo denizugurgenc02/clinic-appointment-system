@@ -1,5 +1,7 @@
 # Klinik Randevu Sistemi — Proje Dokümanı (Aşama 2)
 
+> **Tarihsel belge.** Bu belge Aşama 2 teslimini (JSON veri katmanı) anlatır. JSON katmanı Aşama 3'te kaldırıldı ve yerini PDO + MySQL aldı. Güncel durum için: `docs/tasarim.md`, `docs/izlenebilirlik.md`, `docs/test-raporu.md`, `docs/guvenlik.md`.
+
 > **Ders:** PHP Programlama · **Grup:** Hatice AYVAZ (2307231001), Mehmet Efe KAYA (2307231054), Eren ÇİT (2307231029),
 > Deniz Uğur GENÇ (2307231030)
 > **Depo:** https://github.com/denizugurgenc02/clinic-appointment-system · **Dal:** `asama-2/prototip` (PR #35)

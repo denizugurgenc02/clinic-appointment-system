@@ -1,11 +1,14 @@
 # Klinik Randevu Sistemi Tasarım Belgesi
 
-> **Sürüm:** Aşama 2 revizyonu (10.11.2026). Aşama 2 uygulaması tamamlandı; test durumu `docs/izlenebilirlik.md`. Sunum 1 sonrası bölümler arasındaki çelişkiler giderildi ve
-> kararlar netleştirildi (bkz. `docs/ai-gunlugu/004-10.11.2026.md`). Sunum 1'deki sürüm git geçmişindedir.
+> **Sürüm:** Aşama 3 revizyonu (15.12.2026). Veri katmanı PDO + MySQL 8'dir; test durumu `docs/izlenebilirlik.md`.
+> Aşama 2 (JSON) ve Sunum 1 sürümleri git geçmişindedir (bkz. `docs/ai-gunlugu/004-10.11.2026.md`,
+> `docs/ai-gunlugu/007-15.12.2026.md`).
 >
-> **Aşama 2 kapsamı:** Veritabanı bağlantısı **yoktur**. Veriler `storage/data/*.json` dosyalarında tutulur ve
-> Repository arayüzlerinin JSON uygulamalarıyla okunur. Aşama 3'te yalnızca Repository uygulaması (PDO + MySQL)
-> değişir; servisler, controller'lar ve testler aynı kalır.
+> **Aşama 3 kapsamı:** Veriler MySQL 8'de tutulur (`database/migrations/*.sql`, örnek veri `bin/seed.php`). Aşama 2'nin
+> JSON veri katmanı (`storage/data`, `JsonStore`, `FileLockTransactionManager`, `Json*Repository`) **silindi**; yerine
+> `src/Repository/Mysql/` geldi. Geçişte servisler ve controller'lar değişmedi, yalnızca `config/services.php`
+> bağlamaları değişti. Testler varsayılan olarak bellek içi sahte repository'lerle (`tests/Support/InMemory`)
+> çalışır; `composer test:mysql` aynı testleri gerçek MySQL'de (`clinic_test`) çalıştırır.
 
 ## Sunum 1 anlatım dağılımı
 
@@ -26,7 +29,7 @@ Sistemde **3 rol** ve bir **yerleşik süper yönetici** vardır:
 | **Süper Yönetici** (`super_admin`) | Yerleşik hesap (`admin`). Hiçbir rol veya sahiplik kısıtına tabi değildir: tüm panellere girer, her randevuyu iptal eder/değiştirir/sonuçlandırır. Ek olarak poliklinik ekler/günceller, doktor ve sekreter hesabı açar. |
 
 **Yerleşik süper yönetici (değişiklik notu, 10.11.2026):** Veri kaynağında kaydı yoktur; `SuperAdminUserRepository`
-Decorator'ı, hangi `UserRepositoryInterface` uygulaması kullanılırsa kullanılsın (JSON / MySQL) bu hesabı ekler
+Decorator'ı, hangi `UserRepositoryInterface` uygulaması kullanılırsa kullanılsın (MySQL, testlerde bellek içi) bu hesabı ekler
 (ayrılmış `id = 0`). Kullanıcı adı ve şifre hash'i `config/app.php` → `super_admin` içindedir; koda düz şifre yazılmaz,
 `SUPER_ADMIN_PASSWORD_HASH` ortam değişkeniyle değiştirilebilir. Yetki kontrolleri "rol uygun mu **veya**
 `User::hasFullAccess()`" biçimindedir: rol middleware'i ve servislerdeki sahiplik kontrolleri tek noktadan atlanır.
@@ -46,8 +49,8 @@ Bağımlılık yönü **yukarıdan aşağıya** doğrudur; alt katman üst katma
 | --- | --- | --- | --- |
 | **Router** | `public/index.php`, `src/Core/Router` | Tek giriş noktası; yol + yönteme göre controller'ı bulur, middleware'leri (CSRF, oturum, rol) çalıştırır | İş mantığı |
 | **Controller** | `src/Controller` | Girdiyi alır ve biçimsel doğrular, servisi çağırır, görünümü seçer, `Response` döndürür (HTML, JSON veya yönlendirme) | İş kuralı, veri erişimi |
-| **Service** | `src/Service` | Tüm iş kuralları: slot üretimi, çakışma önleme, bekleme listesi, yetki/sahiplik, rapor hesapları; transaction sınırı | SQL / dosya erişimi, `$_POST`, HTML |
-| **Repository** | `src/Repository` | Veri erişimi. `Contract/` arayüzler, `Json/` Aşama 2 uygulaması, `Mysql/` Aşama 3 uygulaması | İş kuralı |
+| **Service** | `src/Service` | Tüm iş kuralları: slot üretimi, çakışma önleme, bekleme listesi, yetki/sahiplik, rapor hesapları; transaction sınırı | SQL erişimi, `$_POST`, HTML |
+| **Repository** | `src/Repository` | Veri erişimi. `Contract/` arayüzler, `Mysql/` PDO uygulaması, `BuiltIn/` yerleşik hesap (Decorator) | İş kuralı |
 | **Model** | `src/Model` | Varlıklar (entity), enum'lar, olaylar (event), değer nesneleri (`Slot`) | Altyapıya bağımlılık |
 | **View** | `views/` | Yalnızca gösterim; tüm çıktılar `e()` (`htmlspecialchars`) ile kaçışlanır | İş mantığı |
 | **Core** | `src/Core` | Framework yerine kendi yazdığımız altyapı: Router, Request/Response, DI Container, View, Session, CSRF, Clock, EventDispatcher | Projeye özgü iş kuralı |
@@ -61,28 +64,30 @@ Bağımlılık yönü **yukarıdan aşağıya** doğrudur; alt katman üst katma
                 │ HTTP (form / fetch)               │ HTML | JSON | 302
 ┌───────────────▼──────────────────────────────────┴───────────────┐
 │  public/index.php → Application → Router                         │
-│  Middleware: CsrfMiddleware → AuthMiddleware → RoleMiddleware    │
+│  Global: Csrf → ShareCurrentUser → EnforcePasswordExpiry         │
+│  Rota: Require* (rol)                                            │
 ├──────────────────────────────────────────────────────────────────┤
-│  CONTROLLER  Home · Auth · Appointment · SlotApi · Waitlist ·    │
-│              DoctorPanel · Secretary · Report · Profile          │
+│  CONTROLLER  Home · Auth · Appointment · Api · Waitlist ·        │
+│              DoctorPanel · DoctorSchedule · Secretary · Schedule │
+│              Report · Profile · Admin · Health                   │
 └───────────────┬──────────────────────────────────────────────────┘
                 │ servis çağrısı
 ┌───────────────▼──────────────────────────────────────────────────┐
 │  SERVICE  SlotGenerator (saf)   SlotService   AppointmentService │
 │           WaitlistService   AuthService   ScheduleService        │
-│           ReportService   ProfilePhotoService                    │
+│           ReportService   ProfilePhotoService   PasswordPolicy   │
 │                │ dispatch(AppointmentCancelled)                  │
 │                ▼                                                 │
 │           EventDispatcher ──► WaitlistListener ──► WaitlistService│
 └───────────────┬──────────────────────────────────────────────────┘
                 │ arayüz üzerinden (…RepositoryInterface, TransactionManagerInterface)
 ┌───────────────▼──────────────────────────────────────────────────┐
-│  REPOSITORY  Contract/  ◄── Json/ (Aşama 2)   ◄── Mysql/ (Aşama 3)│
+│  REPOSITORY  Contract/  ◄── Mysql/ (Pdo*)   BuiltIn/ (Decorator) │
 └───────────────┬──────────────────────────────────────────────────┘
                 │
 ┌───────────────▼──────────────────────────────────────────────────┐
-│  VERİ   Aşama 2: storage/data/*.json (+ flock)                   │
-│         Aşama 3: MySQL 8 (transaction + FOR UPDATE + UNIQUE)     │
+│  VERİ   MySQL 8 (InnoDB; transaction + FOR UPDATE + UNIQUE)      │
+│         Testlerde: tests/Support/InMemory (bellek içi)           │
 └──────────────────────────────────────────────────────────────────┘
 Yan bileşenler (her katman kullanabilir): Model (entity, enum, event), ClockInterface
 ```
@@ -92,14 +97,16 @@ Yan bileşenler (her katman kullanabilir): Model (entity, enum, event), ClockInt
 ```
 clinic-appointment-system/
 ├── bin/
-│   ├── seed.php                     # storage/data/*.json örnek verisini üretir (Aşama 2)
+│   ├── migrate.php                  # Bekleyen migration'ları çalıştırır (--write-schema: schema.sql üretir)
+│   ├── seed.php                     # Veritabanını sıfırdan kurar, örnek veriyi yükler
+│   ├── load-login.sh                # NFR4: eşzamanlı giriş ölçümü
 │   └── process-waitlist.php         # Süresi dolan teklifleri işler (demo / elle)
 ├── config/
 │   ├── app.php                      # Saat dilimi, teklif süresi (30 dk), yollar, yükleme kuralları
-│   ├── services.php                 # DI bağlamaları: arayüz → JSON (Aşama 3: MySQL) uygulaması
+│   ├── services.php                 # DI bağlamaları: PDO bağlantısı, arayüz → Pdo* (MySQL) uygulaması
 │   ├── events.php                   # Observer kayıtları: olay → dinleyiciler
 │   └── routes.php                   # URL → Controller::metot (+ middleware)
-├── database/                        # Aşama 3: migrations/*.sql, seeds/*.sql
+├── database/                        # migrations/*.sql (001-008) ve bunlardan üretilen schema.sql
 ├── docker/php.ini
 ├── docs/                            # tasarim.md, SRS, ai-gunlugu/, UI/, test raporu
 ├── public/                          # DocumentRoot (dışarıya açık TEK klasör)
@@ -108,27 +115,29 @@ clinic-appointment-system/
 ├── src/                             # Namespace: App\
 │   ├── Core/                        # Application, Container, Config, helpers.php
 │   │   ├── Clock/                   # ClockInterface, SystemClock, FrozenClock
+│   │   ├── Database/                # ConnectionFactory (PDO ayarları), Migrator
 │   │   ├── Event/                   # EventDispatcher, EventListenerInterface
 │   │   ├── Exception/               # HttpException, ContainerException
 │   │   ├── Http/                    # Request, Response
-│   │   ├── Middleware/              # MiddlewareInterface, CsrfMiddleware (+ Auth, Role: Faz 6)
+│   │   ├── Middleware/              # MiddlewareInterface, CsrfMiddleware
 │   │   ├── Router/                  # Router, Route
 │   │   ├── Session/                 # Session (flash, eski girdi), Csrf
 │   │   └── View/                    # View
 │   ├── Controller/                  # *Controller.php
+│   ├── Middleware/                  # ShareCurrentUser, EnforcePasswordExpiry, RoleMiddleware ve Require* türevleri
 │   ├── Service/                     # *Service.php, SlotGenerator.php, Exception/
 │   ├── Repository/
 │   │   ├── Contract/                # *RepositoryInterface.php, TransactionManagerInterface.php
-│   │   ├── Json/                    # JsonStore, FileLockTransactionManager, Json*Repository
-│   │   └── Mysql/                   # (Aşama 3) Pdo*, PdoTransactionManager
+│   │   ├── BuiltIn/                 # SuperAdminUserRepository (Decorator)
+│   │   └── Mysql/                   # Database, Row, UserRow, PdoTransactionManager, 8 Pdo*Repository
 │   └── Model/                       # Entity, Enum, Event, Slot
 ├── storage/                         # Tarayıcıdan erişilemez, git'e girmez
-│   ├── data/                        # *.json veri dosyaları + .lock
 │   ├── uploads/                     # Profil fotoğrafları (rastgele adlı)
 │   └── logs/
 ├── tests/
-│   ├── Unit/                        # Saf testler (Core, SlotGenerator, servisler + JSON repo)
-│   ├── Integration/                 # Eşzamanlılık (iki ayrı PHP süreci)
+│   ├── Unit/                        # Saf testler (Core, SlotGenerator, servisler; bellek içi repository)
+│   ├── Integration/                 # MySQL: şema, repository sözleşmesi, PdoTransactionManager, yarış testleri (ayrı PHP süreçleri)
+│   ├── Support/                     # AppTestCase, TestDatabase, InMemory/ sahte repository'ler, yarış işçileri
 │   └── Fixtures/
 ├── views/{layouts,partials,errors,home,auth,patient,doctor,secretary}/
 ├── Dockerfile · docker-compose.yml · .env.example
@@ -142,14 +151,14 @@ clinic-appointment-system/
 2. `Application` kurulur: `config/app.php` → çekirdek servisler → `config/services.php` → `config/events.php` → `config/routes.php`.
 3. Oturum başlatılır; önceki istekten kalan **flash mesajları**, **eski form girdisi** ve **CSRF jetonu** görünümlere paylaştırılır.
 4. `Router` rotayı bulur (`/appointments/{id}/cancel` gibi parametreli yollar desteklenir); bulamazsa 404, yöntem yanlışsa 405.
-5. Middleware zinciri: `CsrfMiddleware` (GET dışı her istekte) → `AuthMiddleware` → `RoleMiddleware`.
+5. Middleware zinciri: global `CsrfMiddleware` (GET dışı her istekte) → `ShareCurrentUser` → `EnforcePasswordExpiry` (NFR5, bkz. §1.9), ardından rotaya bağlı `Require*` rol middleware'i (`RequireAuthenticated`, `RequirePatient`, `RequireDoctor`, `RequireSecretary`, `RequirePatientOrSecretary`, `RequireSuperAdmin`).
 6. Controller servisi çağırır ve `Response` döndürür. `HttpException` → hata sayfası veya JSON hata; beklenmeyen hata → `storage/logs/app.log` + 500 (ayrıntı yalnızca `APP_DEBUG=1`).
 
 ### 1.5 Örnek Akışlar
 
 **Randevu alma**
 1. Hasta poliklinik ve doktor seçer; `slots.js`, `GET /api/slots?doctor_id=3&week=2026-11-16` isteğini `fetch` ile atar.
-2. `SlotApiController::index()` → `SlotService::weeklyGrid()`; servis `ScheduleRepository`, `TimeOffRepository`, `AppointmentRepository`'den veriyi alır ve saf `SlotGenerator`'a verir. Sonuç **JSON** döner, JS ızgarayı çizer.
+2. `ApiController::slots()` → `SlotService::weekGrid()`; servis `ScheduleRepository`, `TimeOffRepository`, `AppointmentRepository`'den veriyi alır ve saf `SlotGenerator`'a verir. Sonuç **JSON** döner, JS ızgarayı çizer.
 3. Hasta boş slotu seçer, isteğe bağlı not yazar → `POST /appointments` → `AppointmentService::book()`.
 4. Servis `TransactionManager::run()` içinde: slot geçerli mi (takvimden üretilebiliyor mu, gelecekte mi), doktorun o saatte aktif randevusu var mı, hastanın aynı saatte başka randevusu var mı? Hepsi geçerse kaydeder. Dolu ise `SlotAlreadyTakenException` → "Seçtiğiniz saat az önce doldu" mesajı.
 
@@ -178,7 +187,7 @@ clinic-appointment-system/
 | K3 | Aynı doktorun aynı gündeki çalışma satırları çakışamaz (kayıt sırasında doğrulanır). |
 | K4 | `time_off` bir tarih-saat aralığıdır; tam gün izin veya gün içi istisna (ör. 14:00–16:00 toplantı) olabilir. Aralıkla **kesişen** slot üretilmez. |
 | K5 | Geçmiş slotlar alınamaz; ızgarada gösterilmez veya pasif görünür. |
-| K6 | Bir doktorun bir slotunda en fazla **bir aktif** (`Booked`) randevu olabilir. Aşama 2'de `flock`, Aşama 3'te `FOR UPDATE` + UNIQUE `active_slot_key` ile garanti edilir. |
+| K6 | Bir doktorun bir slotunda en fazla **bir aktif** (`Booked`) randevu olabilir. Transaction + `FOR UPDATE` (doktor satırı kilidi) ve `UNIQUE (doctor_id, active_starts_at)` ile garanti edilir (bkz. §1.8). |
 | K7 | Bir hastanın aynı saatte çakışan iki aktif randevusu olamaz. |
 | K8 | Hasta yalnızca kendi randevularını görür/değiştirir; doktor yalnızca kendi listesini görür. Sahiplik kontrolü **serviste** yapılır. |
 | K9 | İptal yalnızca `Booked` ve başlangıcı gelecekte olan randevuda yapılabilir. **FR4:** hasta için başlangıçtan en az 60 dk önce (`cancellation_notice_minutes`); sekreter ve yönetici için bu süre yoktur. |
@@ -190,11 +199,12 @@ clinic-appointment-system/
 
 **Neden katmanlı ve katman bazlı klasör?** Hocanın zorunlu yapısı `Controller/Service/Repository/Model`'dir. Çekirdek problemler (slot, çakışma, kuyruk) saf iş mantığıdır ve serviste tek yerde durduğu için doğrudan birim testlerle kanıtlanır.
 
-**Neden Repository arayüzü + JSON uygulaması?** Aşama 2'de veritabanı yoktur. Servisler somut sınıfa değil arayüze bağımlıdır; `config/services.php`'deki bağlama değiştirilerek Aşama 3'e geçilir.
+**Neden Repository arayüzü?** Servisler somut sınıfa değil arayüze bağımlıdır. Aşama 2'den Aşama 3'e geçerken (JSON → MySQL) servisler ve controller'lar değişmedi; yalnızca `config/services.php` bağlamaları ve repository uygulamaları yenilendi. Aynı arayüz testlerde bellek içi sahte uygulamayla da sağlanır.
 
 **Neden `TransactionManagerInterface`?** "Kontrol et + kaydet" tek atomik iş kuralıdır, sınırı serviste olmalıdır. Servis yalnızca `$tx->run(fn () => ...)` çağırır:
-- `FileLockTransactionManager` (Aşama 2): `storage/data/.lock` dosyasına `flock(LOCK_EX)` alır, işlem bitene kadar diğer istekler bekler. Dosyalar geçici dosyaya yazılıp `rename` ile atomik değiştirilir.
-- `PdoTransactionManager` (Aşama 3): `beginTransaction/commit/rollBack`. Repository'de `SELECT ... FOR UPDATE` ve UNIQUE `active_slot_key` son savunma olarak kalır.
+- `PdoTransactionManager`: `beginTransaction/commit/rollBack`; iç içe `run()` çağrısı dıştaki işlemin parçasıdır (COMMIT/ROLLBACK kararını dıştaki verir). Deadlock'ta (MySQL hata 1213) iş en çok 3 deneme yapılır (ayrıntı §1.8).
+- `InMemoryTransactionManager` (`tests/Support/InMemory`): varsayılan testlerde kullanılır; gerçek kilit davranışı `composer test:mysql` ile MySQL'de sınanır.
+- Aşama 2'deki `FileLockTransactionManager` (`flock`) JSON katmanıyla birlikte silindi.
 
 **Neden olaylar commit'ten sonra yayınlanır?** Dinleyici (bekleme listesi) kendi transaction'ını açar. İptal geri alınırsa (rollback) teklif gönderilmemelidir.
 
@@ -206,9 +216,33 @@ clinic-appointment-system/
 
 **Neden middleware?** CSRF ve rol kontrolü rota seviyesinde merkezi uygulanır; controller'larda dağınık `if` olmaz. Kaynak sahipliği (K8) ise iş kuralı olduğu için serviste kontrol edilir.
 
-**Neden `public/` tek giriş?** Apache'nin DocumentRoot'u `public/`'tir; `src/`, `config/`, `storage/` (JSON veriler, fotoğraflar) dışarıdan erişilemez.
+**Neden `public/` tek giriş?** Apache'nin DocumentRoot'u `public/`'tir; `src/`, `config/`, `storage/` (fotoğraflar, günlükler) dışarıdan erişilemez.
 
 **Neden teklif süresince slot açık?** Ekip kararı: akış basit kalır, iptal edilen slot boşta beklemez. Bedeli: kabulde slotun hâlâ boş olduğu transaction içinde yeniden kontrol edilir (K6).
+
+### 1.8 Eşzamanlılık ve Kilitleme (MySQL)
+
+Kod: `src/Core/Database/ConnectionFactory.php`, `src/Repository/Mysql/Database.php`, `PdoTransactionManager.php`, `PdoAppointmentRepository.php`. Davranış `tests/Integration/RaceConditionTest.php` ve `PdoTransactionManagerTest.php` ile sınanır.
+
+| Parça | Nasıl çalışır |
+| --- | --- |
+| **READ COMMITTED** | `ConnectionFactory` her bağlantıda `SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED` verir. Varsayılan REPEATABLE READ'de kilidi bekleyen işlem bekleme öncesi eski görüntüyü okumayı sürdürebilirdi; READ COMMITTED'de kilidi aldıktan sonra güncel veriyi görür. |
+| **`Database::lock($alias)`** | Transaction **içindeyse** sorguya `FOR UPDATE OF <alias>` ekler, dışındaysa boş döner. `find()` türü okumalar bu sayede transaction içinde kilitli, yalnızca gösterim yapan sayfalarda kilitsizdir. JOIN'li sorguda yalnızca ilgili tablonun satırı kilitlenir. |
+| **Doktor satırı kilidi** | `AppointmentService::book()` önce `doctors->find()` ile doktor satırını kilitler. Boş bir slotta kilitlenecek randevu satırı yoktur; doktor satırı o doktorun slotları için muteks görevi görür. İkinci istek birincinin `COMMIT`'ini bekler, sonra slotu dolu görür ve `SlotAlreadyTakenException` alır. |
+| **Hasta satırı kilidi** | `patients->find()` hasta satırını kilitler; aynı hastanın iki doktordan aynı saate eşzamanlı randevu alması (K7) engellenir. |
+| **Bekleme listesi kilitleri** | `find`, `waitingQueue` ve `expiredOffers` sorguları da `lock()` kullanır. Teklif kabulü `book()`'u aynı transaction içinde çağırdığı için doktor kilidini de alır. |
+| **UNIQUE son savunma** | `UNIQUE KEY uq_appointments_active_slot (doctor_id, active_starts_at)`. INSERT'te MySQL hata kodu **1062** gelirse repository `SlotAlreadyTakenException` fırlatır; kilit bir yerde atlansa bile ikinci aktif randevu kaydedilemez. |
+| **Deadlock** | `PdoTransactionManager`: iş MySQL hata **1213** ile (kurban işlem geri alındı, hiçbir şey kaydedilmedi) düşerse en çok **3 deneme** yapılır; başka hata ya da 3. başarısızlık olduğu gibi yukarı atılır. |
+
+**Yarış testi bulguları** (`docs/ai-gunlugu/007-15.12.2026.md`, Etkileşim 3): `RaceConditionTest`, her biri `COMMIT`'ten önce 300 ms bekleyen ayrı PHP süreçleriyle 7 senaryo çalıştırır (10 hasta tek slot → 1 kabul, 9 ret; aynı hasta iki doktor; teklif kabulü ↔ doğrudan randevu; kabul ↔ süre dolumu; eşzamanlı süre kontrolü; sıradan çıkma ↔ teklif; çift tıklama). Kilitler tek tek kaldırılarak testlerin gerçekten kırıldığı denendi: doktor satırı kilidi kalkınca çift tıklama ve eşzamanlı istek testleri, hasta kilidi kalkınca "aynı hasta iki doktor", süresi dolan teklif kilidi kalkınca "kabul ↔ süre dolumu", bekleme kaydı kilidi kalkınca "sıradan çıkma ↔ teklif" kırıldı. Kuyruk kilidi kalkınca hiçbir test kırılmadı: `waitlist` güncellemesi yabancı anahtar denetimi nedeniyle doktor satırını da kilitliyor; kilit bu yan etkiye güvenmemek için korunuyor.
+
+### 1.9 Aşama 3 ile eklenen özellikler
+
+**Doktorun "Takvimim" ekranı (FR18).** `GET /doctor/schedule` → `DoctorScheduleController`. Doktor kendi çalışma satırlarını ekler/siler ve randevu süresini (`slot_minutes`) değiştirir (`POST /doctor/schedule/rows`, `/doctor/schedule/rows/{id}/delete`, `/doctor/schedule/slot-minutes`); izinleri yalnızca görür. Doktor kimliği formdan değil oturumdan alınır. Yetki `ScheduleService::assertCanManage()` içindedir: doktor yalnızca kendi `id`'sini, sekreter ve tam erişimli süper yönetici herhangi bir doktoru yönetebilir; aksi `AccessDeniedException`. Süper yönetici bu ekrana girerse kendi takvimi olmadığı için `/secretary/doctors`'a yönlendirilir.
+
+**Randevu detayı (FR13).** `GET /appointments/{id}` → `AppointmentController::show()` (`RequirePatientOrSecretary`). `AppointmentService::detailsFor()` sahipliği serviste kontrol eder (K8). Başkasının randevusu ile var olmayan randevu **aynı 404** yanıtını verir; böylece id denenerek bilgi edinilemez.
+
+**Parola süresi (NFR5).** `PasswordPolicy`: yeni parola en az 8 karakter, harf ve rakam içermeli; geçerlilik 6 ay (`users.password_changed_at`, yoksa `created_at` baz alınır), bitimine 14 gün kala uyarı. Süper yönetici kapsam dışıdır (`hasFullAccess()`; parolası `.env`'den değişir). `EnforcePasswordExpiry` **global** middleware'dir: süresi dolmuş kullanıcıyı `/profile/password` ve `/logout` dışındaki her rotadan o ekrana yönlendirir (JSON isteklerde 403); yeni eklenen bir sayfa kuralı atlayamaz. Uyarı aralığında kalan gün sayısı görünümlere `passwordDaysLeft` olarak paylaşılır. `GET/POST /profile/password` → `ProfileController::changePassword()` → `AuthService::changePassword()`: mevcut parola doğrulanır, kullanıcı satırı transaction içinde kilitli okunur (eşzamanlı iki değişiklik aynı eski parolayla geçemez), yeni `password_hash` ve `password_changed_at` yazılır, oturum kimliği yenilenir. Saat `ClockInterface`'ten alındığı için testler zamanı ilerleterek süreyi sınar.
 
 ---
 
@@ -345,8 +379,8 @@ classDiagram
         +cancel(Request) Response
         +reschedule(Request) Response
     }
-    class SlotApiController {
-        +index(Request) Response
+    class ApiController {
+        +slots(Request) Response
     }
     class WaitlistController {
         +join(Request) Response
@@ -358,7 +392,7 @@ classDiagram
         +generate(schedules, timeOffs, booked, weekStart, slotMinutes, now) Slot[]
     }
     class SlotService {
-        +weeklyGrid(doctorId, weekStart) Slot[]
+        +weekGrid(doctor, anyDayOfWeek) array
         +isBookable(doctorId, start) bool
     }
     class AppointmentService {
@@ -394,7 +428,7 @@ classDiagram
         <<interface>>
         +run(callable work) mixed
     }
-    class FileLockTransactionManager
+    class PdoTransactionManager
     class AppointmentRepositoryInterface {
         <<interface>>
         +find(id) ?Appointment
@@ -404,7 +438,7 @@ classDiagram
         +search(AppointmentFilter) Appointment[]
         +save(Appointment) Appointment
     }
-    class JsonAppointmentRepository
+    class PdoAppointmentRepository
     class WaitlistRepositoryInterface {
         <<interface>>
         +find(id) ?WaitlistEntry
@@ -412,7 +446,7 @@ classDiagram
         +findExpiredOffers(now) WaitlistEntry[]
         +save(WaitlistEntry) WaitlistEntry
     }
-    class JsonWaitlistRepository
+    class PdoWaitlistRepository
     class ScheduleRepositoryInterface {
         <<interface>>
         +forDoctor(doctorId) Schedule[]
@@ -423,7 +457,7 @@ classDiagram
     }
 
     AppointmentController ..> AppointmentService
-    SlotApiController ..> SlotService
+    ApiController ..> SlotService
     WaitlistController ..> WaitlistService
 
     SlotService --> SlotGenerator
@@ -444,12 +478,12 @@ classDiagram
     WaitlistListener ..|> EventListenerInterface
     WaitlistListener --> WaitlistService
 
-    FileLockTransactionManager ..|> TransactionManagerInterface
-    JsonAppointmentRepository ..|> AppointmentRepositoryInterface
-    JsonWaitlistRepository ..|> WaitlistRepositoryInterface
+    PdoTransactionManager ..|> TransactionManagerInterface
+    PdoAppointmentRepository ..|> AppointmentRepositoryInterface
+    PdoWaitlistRepository ..|> WaitlistRepositoryInterface
 ```
 
-Diyagramda yer kazanmak için gösterilmeyen sınıflar: `UserRepositoryInterface`, `DepartmentRepositoryInterface`, `DoctorRepositoryInterface`, `PatientRepositoryInterface` ve JSON uygulamaları; `AuthService`, `ScheduleService`, `ReportService`, `ProfilePhotoService`; `HomeController`, `AuthController`, `DoctorPanelController`, `SecretaryController`, `ReportController`, `ProfileController`. Aşama 3'te her `Json*Repository`'nin yanına `Pdo*Repository`, `FileLockTransactionManager`'ın yanına `PdoTransactionManager` eklenir.
+Diyagramda yer kazanmak için gösterilmeyen sınıflar: `UserRepositoryInterface`, `DepartmentRepositoryInterface`, `DoctorRepositoryInterface`, `PatientRepositoryInterface`, `ScheduleRepositoryInterface`/`TimeOffRepositoryInterface` uygulamaları ve diğer `Pdo*Repository` sınıfları (toplam 8); `AuthService`, `ScheduleService`, `ReportService`, `ProfilePhotoService`, `PasswordPolicy`; `HomeController`, `AuthController`, `DoctorPanelController`, `DoctorScheduleController`, `SecretaryController`, `ScheduleController`, `ReportController`, `ProfileController`, `AdminController`. Testlerde her arayüzün `tests/Support/InMemory` altında bellek içi uygulaması vardır.
 
 ---
 
@@ -469,7 +503,7 @@ sequenceDiagram
     participant R as Repository'ler
 
     H->>C: GET /api/slots?doctor_id=3&week=2026-11-16 (fetch)
-    C->>SS: weeklyGrid(3, 2026-11-16)
+    C->>SS: weekGrid(doktor, 2026-11-16)
     SS->>R: schedules, timeOffs, aktif randevular
     R-->>SS: veri
     SS->>G: generate(..., now)
@@ -481,7 +515,7 @@ sequenceDiagram
     C->>AS: book(patientId, 3, start, note)
     AS->>TX: run(iş)
     activate TX
-    Note over TX: Aşama 2: flock(LOCK_EX)<br/>Aşama 3: BEGIN + FOR UPDATE
+    Note over TX: BEGIN + doktor satırı FOR UPDATE<br/>(UNIQUE: son savunma, 1062)
     AS->>SS: isBookable(3, start)
     AS->>R: findActiveByDoctorAndStart(3, start)
     alt slot boş
@@ -538,7 +572,7 @@ sequenceDiagram
 
 ## 4. ER Diyagramı
 
-Aşama 3'te kurulacak veritabanının planıdır. Aşama 2'de her tablo bir JSON dosyasıdır (`storage/data/<tablo>.json`), alan adları aynıdır; böylece geçiş yalnızca Repository uygulamasını değiştirir.
+Veritabanı MySQL 8 / InnoDB'dir (`utf8mb4`, `utf8mb4_turkish_ci`; e-posta sütunu `utf8mb4_unicode_ci`). Tanımlar `database/migrations/001-008_*.sql` dosyalarındadır; `database/schema.sql` bunlardan `php bin/migrate.php --write-schema` ile üretilir. Bu bölüm o şemayı anlatır.
 
 ### 4.1 Sınıflardan tablolara
 
@@ -586,6 +620,7 @@ flowchart TB
     USER --- u2(["name"]):::oznitelik
     USER --- u3(["email"]):::oznitelik
     USER --- u4(["password_hash"]):::oznitelik
+    USER --- u7(["password_changed_at"]):::oznitelik
     USER --- u5(["role"]):::oznitelik
     USER --- u6(["photo_path"]):::oznitelik
     PATIENT --- p1(["phone"]):::oznitelik
@@ -650,25 +685,23 @@ flowchart TB
 
 | Tablo | Sütunlar | Anahtar / kısıt |
 | --- | --- | --- |
-| `users` | id, name, email, password_hash, role, photo_path NULL, created_at | PK id · UNIQUE email · role ∈ {patient, doctor, secretary} |
+| `users` | id, name, email, password_hash, password_changed_at, role, photo_path NULL, created_at | PK id · UNIQUE email · role ∈ {patient, doctor, secretary} |
 | `patients` | user_id, phone | PK/FK user_id → users.id |
 | `departments` | id, name, description | PK id · UNIQUE name |
 | `doctors` | user_id, department_id, title, slot_minutes | PK/FK user_id → users.id · FK department_id → departments.id · slot_minutes > 0 |
 | `schedules` | id, doctor_id, day_of_week, start_time, end_time | FK doctor_id · day_of_week 1–7 (ISO, 1 = Pazartesi) · end_time > start_time · aynı gün satırları çakışamaz (K3) |
 | `time_off` | id, doctor_id, starts_at, ends_at, reason | FK doctor_id · ends_at > starts_at |
-| `appointments` | id, patient_id, doctor_id, starts_at, ends_at, status, patient_note NULL, created_at, cancelled_at NULL | FK patient_id, doctor_id · status ∈ {booked, completed, cancelled, no_show} · **UNIQUE active_slot_key** (Aşama 3) |
+| `appointments` | id, patient_id, doctor_id, starts_at, ends_at, status, patient_note NULL, created_at, cancelled_at NULL, active_starts_at (üretilmiş) | FK patient_id, doctor_id · status ∈ {booked, completed, cancelled, no_show} · ends_at > starts_at (CHECK) · **UNIQUE (doctor_id, active_starts_at)** |
 | `waitlist` | id, patient_id, doctor_id, desired_date NULL, status, created_at, offered_starts_at NULL, offered_ends_at NULL, offer_expires_at NULL | FK patient_id, doctor_id · status ∈ {waiting, offered, accepted, declined, expired} · INDEX (doctor_id, status, created_at) |
 
-**Çift randevuyu veritabanında engellemek (Aşama 3):** MySQL'de kısmi UNIQUE indeks yoktur. İptal edilen satırın slotu kilitlememesi için üretilmiş (generated) sütun kullanılır:
+**Çift randevuyu veritabanında engellemek:** MySQL'de kısmi UNIQUE indeks yoktur. İptal edilen satırın slotu kilitlememesi için üretilmiş (generated) sütun kullanılır (`database/migrations/007_create_appointments.sql`):
 
 ```sql
-active_slot_key VARCHAR(40) AS (
-    IF(status = 'booked', CONCAT(doctor_id, '|', starts_at), NULL)
-) STORED,
-UNIQUE KEY uq_active_slot (active_slot_key)
+active_starts_at DATETIME GENERATED ALWAYS AS (IF(status = 'booked', starts_at, NULL)) STORED,
+UNIQUE KEY uq_appointments_active_slot (doctor_id, active_starts_at)
 ```
 
-MySQL UNIQUE'te birden fazla `NULL`'a izin verdiği için iptal/tamamlanmış randevular çakışmaz. Aşama 2'de bu garantiyi `flock` ile tek seferde tek yazıcı sağlar.
+Yalnızca `booked` randevuda `active_starts_at` dolu, diğer durumlarda `NULL`'dır. MySQL UNIQUE'te birden fazla `NULL`'a izin verdiği için iptal/tamamlanmış randevular çakışmaz, ama aynı doktorun aynı başlangıç saatinde iki `booked` satırı olamaz. Ana savunma transaction + doktor satırı kilididir; bu kısıt son savunmadır (bkz. §1.8).
 
 ### 4.4 3NF kontrolü
 
@@ -688,20 +721,24 @@ Hasta, doktor ve sekreterin ortak bilgileri (ad, e-posta, parola özeti, rol, fo
 
 ### 5.1 Repository
 
-**Nerede:** `src/Repository/Contract/*RepositoryInterface` ve uygulamaları `Json/` (Aşama 2), `Mysql/` (Aşama 3).
+**Nerede:** `src/Repository/Contract/*RepositoryInterface`; uygulamalar `src/Repository/Mysql/Pdo*Repository` (üretim) ve `tests/Support/InMemory/InMemory*Repository` (testler).
 
-**Nasıl:** Servisler yalnızca arayüzü bilir. Hangi uygulamanın verileceği `config/services.php`'de tek satırla belirlenir:
+**Nasıl:** Servisler yalnızca arayüzü bilir. Hangi uygulamanın verileceği `config/services.php`'de belirlenir:
 
 ```php
-$c->singleton(AppointmentRepositoryInterface::class,
-    fn (Container $c) => new JsonAppointmentRepository($c->get(JsonStore::class)));
-// Aşama 3: new PdoAppointmentRepository($c->get(PDO::class))
+$repositories = [
+    AppointmentRepositoryInterface::class => PdoAppointmentRepository::class,
+    // ...
+];
+foreach ($repositories as $contract => $implementation) {
+    $c->singleton($contract, fn (Container $c) => new $implementation($c->get(Database::class)));
+}
 ```
 
 **Neden:**
-- Dönem planı veri katmanını JSON'dan MySQL'e değiştirmeyi şart koşuyor; Repository olmadan bu geçiş tüm servislerin yeniden yazılması demek olurdu.
-- Testler gerçek veri katmanına bağlı kalmaz: servis testleri geçici klasördeki JSON veya bellek içi sahte repository ile çalışır.
-- Kilit ve sorgu ayrıntıları (`flock`, `FOR UPDATE`, JOIN) tek yerde toplanır, servisler okunaklı kalır.
+- Dönem planı veri katmanını JSON'dan MySQL'e değiştirmeyi şart koşuyordu; Repository sayesinde geçişte servisler ve controller'lar değişmedi.
+- Testler gerçek veri katmanına bağlı kalmaz: varsayılan testler bellek içi sahte repository ile çalışır; `composer test:mysql` aynı testleri MySQL'de çalıştırır, böylece iki uygulama aynı davranışı sergilemek zorunda kalır (`RepositoryContractTest`).
+- Kilit ve sorgu ayrıntıları (`FOR UPDATE`, JOIN) tek yerde toplanır, servisler okunaklı kalır.
 
 ### 5.2 Observer
 
@@ -730,10 +767,10 @@ $this->events->dispatch(new AppointmentCancelled($id, $doctorId, $startsAt, $end
 | Desen | Nerede | Neden |
 | --- | --- | --- |
 | **Front Controller** | `public/index.php` → `Application` | Tüm istekler tek noktadan geçer; güvenlik ve hata yönetimi merkezi |
-| **Decorator** | `SuperAdminUserRepository` herhangi bir `UserRepositoryInterface`'i sarar | Yerleşik yönetici, JSON ve MySQL uygulamalarına dokunmadan eklenir (open-closed) |
-| **Chain of Responsibility** | `MiddlewareInterface` zinciri (CSRF → Auth → Role) | Her halka isteği ya durdurur ya `$next` ile iletir; yetki kontrolleri controller'dan ayrılır |
+| **Decorator** | `SuperAdminUserRepository` herhangi bir `UserRepositoryInterface`'i sarar | Yerleşik yönetici, `PdoUserRepository`'ye dokunmadan eklenir (open-closed) |
+| **Chain of Responsibility** | `MiddlewareInterface` zinciri (CSRF → ShareCurrentUser → EnforcePasswordExpiry → Require*) | Her halka isteği ya durdurur ya `$next` ile iletir; yetki kontrolleri controller'dan ayrılır |
 | **Dependency Injection** | `src/Core/Container` | Servisler bağımlılıklarını yapıcıdan alır; testte sahte nesne verilebilir |
-| **Strategy** | `TransactionManagerInterface` (FileLock / Pdo), `ClockInterface` (System / Frozen) | Aynı servis kodu farklı ortamlarda farklı stratejiyle çalışır |
+| **Strategy** | `TransactionManagerInterface` (Pdo / InMemory), `ClockInterface` (System / Frozen) | Aynı servis kodu farklı ortamlarda farklı stratejiyle çalışır |
 
 ---
 
@@ -746,8 +783,11 @@ Taslak ekranlar `docs/UI/` altındadır (anasayfa, giriş, kayıt, randevu panel
 | Giriş / Kayıt | Herkes | CSRF, hatalı girişte e-posta korunur |
 | Randevu al | Hasta | Poliklinik → doktor seçimi, **haftalık slot ızgarası (AJAX/JSON)**, hafta ileri/geri, not alanı, "Bekleme listesine gir" |
 | Randevularım | Hasta | Aktif/geçmiş sekmeleri, iptal, tarih değiştirme, bekleyen teklif kartı (kalan süre, kabul/ret) |
+| Randevu detayı | Hasta (kendi), Sekreter | Randevu bilgileri, iptal/değiştirme düğmeleri; başkasının randevusu 404 |
 | Profil | Herkes | Profil fotoğrafı yükleme |
+| Parola değiştir | Giriş yapmış kullanıcı | Mevcut + yeni parola; süresi dolan kullanıcı yalnızca bu ekrana girebilir (NFR5) |
 | Doktor paneli | Doktor | Günlük liste (tarih seçici), Completed / NoShow işaretleme |
+| Takvimim | Doktor | Çalışma satırları ekle/sil, randevu süresi, izinleri görme (`/doctor/schedule`) |
 | Sekreter paneli | Sekreter | Randevu arama (hasta adı/e-posta) + filtre (poliklinik, doktor, durum, tarih), hasta adına randevu, takvim ve izin yönetimi, bekleme listesi görünümü |
 | Günlük rapor | Sekreter | Seçilen gün için randevu listesi (JOIN), durum bazında toplamlar, iptal oranı, doluluk oranı |
 
@@ -759,14 +799,16 @@ Taslak ekranlar `docs/UI/` altındadır (anasayfa, giriş, kayıt, randevu panel
 | GET | `/api/doctors?department_id=` → JSON | Hasta, Sekreter |
 | GET | `/api/slots?doctor_id=&week=` → JSON | Hasta, Sekreter |
 | GET | `/appointments`, `/appointments/book`; POST `/appointments` | Hasta |
+| GET | `/appointments/{id}` (detay) | Hasta (kendi), Sekreter |
 | GET/POST | `/appointments/{id}/reschedule`; POST `/appointments/{id}/cancel` | Hasta (kendi), Sekreter |
 | POST | `/waitlist`, `/waitlist/{id}/accept`, `/waitlist/{id}/decline`, `/waitlist/{id}/leave` | Hasta |
 | GET | `/doctor?date=`; POST `/doctor/appointments/{id}/status` | Doktor |
+| GET | `/doctor/schedule`; POST `/doctor/schedule/rows`, `/doctor/schedule/rows/{id}/delete`, `/doctor/schedule/slot-minutes` | Doktor |
 | GET | `/secretary` (arama + filtre), `/secretary/appointments/new`, `/secretary/waitlist`; POST `/secretary/appointments` | Sekreter |
 | GET | `/secretary/doctors`, `/secretary/doctors/{id}` | Sekreter |
 | POST | `/secretary/doctors/{id}/schedules`, `/secretary/schedules/{id}/delete`, `/secretary/doctors/{id}/time-off`, `/secretary/time-off/{id}/delete` | Sekreter |
 | GET | `/reports/daily?date=&department_id=` | Sekreter |
-| GET | `/profile`, `/users/{id}/photo`; POST `/profile/photo` | Giriş yapmış kullanıcı |
+| GET | `/profile`, `/profile/password`, `/users/{id}/photo`; POST `/profile/photo`, `/profile/password` | Giriş yapmış kullanıcı |
 | GET | `/admin`, `/api/departments` → JSON | Süper yönetici |
 | POST | `/admin/departments`, `/admin/departments/{id}`, `/admin/doctors`, `/admin/secretaries` (form **veya** JSON: başarı 201, hata 422 + alan hataları) | Süper yönetici |
 
@@ -782,14 +824,15 @@ GET dışındaki tüm isteklerde CSRF jetonu zorunludur (formlarda `_csrf`, AJAX
 
 | Risk | Olasılık | Etki | Önlem |
 | --- | --- | --- | --- |
-| Aynı doktora aynı slotta birden fazla randevu | Orta | Yüksek | Aşama 2: `flock` ile tek yazıcı; Aşama 3: transaction + `FOR UPDATE` + UNIQUE `active_slot_key`; iki ayrı PHP süreciyle eşzamanlılık testi |
+| Aynı doktora aynı slotta birden fazla randevu | Orta | Yüksek | READ COMMITTED + transaction + doktor satırı `FOR UPDATE` + `UNIQUE (doctor_id, active_starts_at)` (hata 1062 → `SlotAlreadyTakenException`); deadlock'ta en çok 3 deneme; ayrı PHP süreçleriyle `RaceConditionTest` (MySQL'de) |
 | İzin, istisna veya öğle arasının takvime yanlış yansıması | Orta | Yüksek | Saf `SlotGenerator` için tam gün izin, gün içi istisna, öğle boşluğu, satır sınırı senaryolarını kapsayan birim testleri |
 | Bekleme listesinde teklifin yanlış hastaya gitmesi | Orta | Yüksek | FIFO kuralı (K11) açıkça tanımlı; sıra ve eşitlik durumları test edilir |
 | Teklif süresinin dolmasına rağmen sıradakine geçilmemesi | Orta | Yüksek | `ClockInterface` + `FrozenClock` ile 30 dk sınırı testi; süre dolumu istek anında ve CLI betiğiyle işlenir |
 | Teklif kabul edilirken slotun başkası tarafından alınmış olması | Orta | Orta | Kabul işlemi transaction içinde slotu yeniden kontrol eder; hasta sırasını kaybetmez |
 | Hastanın başka hastanın randevusuna erişmesi | Düşük | Yüksek | Rol middleware'i + servis katmanında sahiplik kontrolü (K8); erişim testleri |
 | İptal/değişiklikte veri tutarsızlığı | Orta | Yüksek | Tek transaction; olaylar commit sonrası yayınlanır |
-| JSON dosyasının yarım yazılması | Düşük | Yüksek | Geçici dosyaya yazıp `rename` ile atomik değiştirme |
+| Deadlock veya bağlantı hatasıyla işlemin yarım kalması | Düşük | Yüksek | Hata olursa `ROLLBACK`; deadlock (1213) tüm işlemi geri aldığından iş baştan çalıştırılır (en çok 3 deneme); olaylar commit sonrası yayınlanır |
+| Süresi dolmuş parolayla sisteme erişim | Düşük | Orta | Global `EnforcePasswordExpiry` middleware'i (6 ay, yalnızca `/profile/password` ve `/logout` açık); `PasswordPolicy` testleri |
 | Kapsamın genişlemesi | Yüksek | Orta | Admin, audit log, acil blok kapsamdan çıkarıldı; yeni istekler önce bu belgeye işlenir |
 
 ---
@@ -805,10 +848,10 @@ GET dışındaki tüm isteklerde CSRF jetonu zorunludur (formlarda `_csrf`, AJAX
 | 1 | Altyapı: Apache Docker, Router (parametreli yol, middleware), DI Container, Request/Response, Session/Flash/CSRF, View, Clock, EventDispatcher, PHPUnit/PHPStan | ✅ |
 | 2 | Model: varlıklar, enum'lar, `AppointmentCancelled` | ✅ |
 | 3 | `SlotGenerator` (önce test): izin, öğle boşluğu, satır sınırı, geçmiş, dolu | ✅ |
-| 4 | Repository arayüzleri + JSON uygulamaları, `FileLockTransactionManager`, `bin/seed.php` (5 poliklinik, 7 doktor) | ✅ |
+| 4 | Repository arayüzleri + JSON uygulamaları, `FileLockTransactionManager`, `bin/seed.php` (5 poliklinik, 7 doktor); Aşama 3'te JSON katmanı silindi | ✅ |
 | 5 | `AppointmentService` (alma/iptal/değiştirme), Observer, `WaitlistService`; eşzamanlılık testi | ✅ |
 | 6 | Kayıt/giriş/çıkış, rol middleware'leri, profil fotoğrafı yükleme | ✅ |
 | 7 | Ekranlar: hasta, doktor, sekreter, günlük rapor | ✅ |
 | 8 | Kalite: PHPStan seviye 8 hatasız, izlenebilirlik tablosu (`docs/izlenebilirlik.md`) → **Sunum 2** | ✅ |
 | 9 | Süper yönetici (yerleşik, kısıtsız) + poliklinik/doktor/sekreter oluşturma (form + JSON POST) | ✅ |
-| Aşama 3 | MySQL migration + seed, `Pdo*Repository`, `PdoTransactionManager` → **Final** | ⏳ |
+| Aşama 3 | MySQL migration (`database/migrations`) + seed (`bin/seed.php`), `Pdo*Repository`, `PdoTransactionManager`, yarış testleri (`RaceConditionTest`), Takvimim, randevu detayı, parola süresi (NFR5) → **Final** | 🔄 Kod hazır; NFR4 eşiği tutmuyor, belgeler ve temiz kurulum denemesi sürüyor |

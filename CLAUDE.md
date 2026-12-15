@@ -3,7 +3,7 @@
 Bu dosya, bu depoda çalışan Claude Code (ve ekipteki diğer AI araçları) için proje bağlamını ve kuralları tanımlar.
 Kaynak belgeler: `docs/proje_description.docx`, `docs/proje_requirements.docx`, `docs/proje_suggestion.docx` (hocanın isterleri).
 
-> Durum: **Aşama 2 uygulaması tamamlandı** (tüm özellikler JSON veri katmanıyla çalışıyor; 93 test, PHPStan seviye 8 ve PSR-12 hatasız; yerleşik süper yönetici `admin`). Güncel tasarım: `docs/tasarim.md`, test/izlenebilirlik: `docs/izlenebilirlik.md`. Aşama 2'de veritabanı bağlantısı **yok**; veriler `storage/data/*.json` (`php bin/seed.php` ile doldurulur). Sıradaki: Aşama 3 (PDO + MySQL).
+> Durum: **Aşama 3 uygulaması çalışıyor** (PDO + MySQL 8, Docker'da `app` + `db`; 150 test hem bellek içi hem MySQL'de geçer, PHPStan seviye 8 ve PSR-12 hatasız; yerleşik süper yönetici `admin`). Güncel tasarım: `docs/tasarim.md`, test/izlenebilirlik: `docs/izlenebilirlik.md`, `docs/test-raporu.md`, güvenlik: `docs/guvenlik.md`. Veriler MySQL'de; şema `database/migrations/`, örnek veri `php bin/seed.php`. JSON veri katmanı Aşama 2'de vardı ve kaldırıldı.
 
 ## Proje Özeti
 
@@ -52,7 +52,7 @@ SMS, e-posta, ödeme ve tıbbi kayıt **yoktur**. Bunlar için kod yazma.
 - **Framework YASAK** (Laravel, Symfony, Slim, Lumen vb. ve bunların bileşenlerine dayanan yapılar). Router, controller, DI vb. mimariyi kendimiz kuruyoruz. Framework'e özgü kod/öneri üretme.
 - CSS kütüphanesi (ör. Bootstrap) serbesttir.
 - Dev bağımlılıkları: `phpunit/phpunit`, `phpstan/phpstan`.
-- Veritabanı: MySQL/MariaDB, PDO ile.
+- Veritabanı: MySQL 8, PDO ile hazırlıklı ifadeler.
 
 ## Docker
 
@@ -61,7 +61,7 @@ Proje **dockerize** çalışacak; yerelde WAMP/XAMPP/Laragon kurulumu gerekmez.
 Servisler:
 
 - `app` — `php:8.2-apache` + Composer, `mod_rewrite`. **DocumentRoot = `public/`** (tarayıcıdan yalnızca `public/` erişilebilir). Port `APP_PORT` (varsayılan 8000).
-- `db` — **Aşama 3'te eklenecek** (MySQL 8); migration ve seed betikleri `database/` altından çalıştırılır.
+- `db` — MySQL 8; migration `database/migrations/` altındadır, uygulama açılırken `bin/migrate.php` ve boşsa `bin/seed.php --if-empty` çalışır.
 
 Kurallar:
 
@@ -77,11 +77,11 @@ Kurallar:
 | Router | `public/index.php` tek giriş noktası; isteği ilgili controller'a yönlendirir |
 | Controller | İsteği karşılar, girdiyi alır, servisi çağırır, görünümü seçer. **İş mantığı içermez.** |
 | Service | İş mantığı ve çekirdek algoritmalar (slot üretimi, çakışma kontrolü, bekleme listesi) burada |
-| Repository | Veri erişimi. **Arayüz + uygulamalar**: Aşama 2'de JSON, Aşama 3'te PDO + MySQL |
+| Repository | Veri erişimi. **Arayüz + uygulamalar**: PDO + MySQL (testlerde bellek içi sahte uygulama) |
 | Model | Varlık sınıfları (entity), enum'lar |
 | View | Yalnızca gösterim; iş mantığı yok, tüm çıktılar `htmlspecialchars` ile kaçışlı |
 
-- Repository arayüzleri sayesinde JSON → MySQL geçişinde **yalnızca repository uygulaması değişir, servisler ve testler aynı kalır.** Servisler somut sınıfa değil arayüze bağımlı olmalı.
+- Repository arayüzleri sayesinde veri katmanı değişse de (Aşama 2 JSON → Aşama 3 MySQL) **yalnızca repository uygulaması değişti, servisler ve testler aynı kaldı.** Servisler somut sınıfa değil arayüze bağımlı olmalı.
 - **En az 2 tasarım deseni**, seçim gerekçesiyle birlikte (ör. Observer — iptal → bekleme listesi; Repository; Strategy vb.). Gerekçeler `docs/` altında belgelenir.
 
 ### Klasör yapısı (zorunlu temel yapı)
@@ -92,7 +92,7 @@ clinic-appointment-system/
 ├── src/
 │   ├── Controller/    # İstekleri karşılar, servisi çağırır, görünümü seçer
 │   ├── Service/       # İş mantığı ve çekirdek algoritma burada
-│   ├── Repository/    # Arayüzler + JSON ve MySQL uygulamaları
+│   ├── Repository/    # Arayüzler + MySQL (`Mysql/`) uygulaması
 │   └── Model/         # Varlık sınıfları
 ├── views/             # Şablonlar (yalnızca gösterim, iş mantığı yok)
 ├── database/          # migration ve seed SQL dosyaları (Aşama 3)
@@ -120,7 +120,7 @@ Docker dosyaları (`Dockerfile`, `docker-compose.yml`, `docker/`) kök dizinde y
 
 ## Dönem Planı
 
-- **Aşama 2:** Veri JSON dosyalarında (Repository'nin JSON uygulaması).
+- **Aşama 2:** Veri JSON dosyalarında (Repository'nin JSON uygulaması; Aşama 3'te kaldırıldı).
 - **Aşama 3:** PDO + MySQL uygulaması, migration ve seed.
 - 3 aşama, 3 sunum, 14 hafta; final sunumları 13–14. haftalarda.
 
@@ -146,7 +146,8 @@ Docker dosyaları (`Dockerfile`, `docker-compose.yml`, `docker/`) kök dizinde y
 cp .env.example .env
 docker compose up -d --build
 docker compose exec app composer install
-docker compose exec app composer test      # PHPUnit
+docker compose exec app composer test      # PHPUnit (bellek içi sahte repository)
+docker compose exec app composer test:mysql  # aynı testler MySQL'de (clinic_test)
 docker compose exec app composer analyse   # PHPStan seviye 8 (hatasız olmalı)
 ```
 

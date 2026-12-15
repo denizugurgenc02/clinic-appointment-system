@@ -1,12 +1,14 @@
 # Gereksinim – Test İzlenebilirlik Tablosu
 
-> **Durum (10.11.2026, Aşama 2 — JSON veri katmanı):** 93 test / 250 doğrulama, **hepsi başarılı**.
-> PHPStan seviye 8: **hata yok**. PHP_CodeSniffer PSR-12: **0 hata** (yalnızca >120 karakter satır uyarıları).
+> **Durum (15.12.2026, Aşama 3 — MySQL veri katmanı):** 150 test / 522 doğrulama, **hem bellek içi hem MySQL'de başarılı**.
+> PHPStan seviye 8: **hata yok**. PHP_CodeSniffer PSR-12: **0 hata** (yalnızca satır uzunluğu uyarıları).
 >
 > ```bash
-> docker compose exec app vendor/bin/phpunit            # tüm testler
-> docker compose exec app vendor/bin/phpunit --testdox  # okunabilir liste
-> docker compose exec app composer check                # PSR-12 + testler + PHPStan
+> docker compose exec app composer test           # tüm testler (servis testleri bellek içi)
+> docker compose exec app composer test:mysql     # aynı testler MySQL'de (clinic_test)
+> docker compose exec app composer analyse        # PHPStan seviye 8
+> docker compose exec app composer lint           # PSR-12 (phpcs)
+> docker compose exec app composer check          # lint + test + analyse
 > ```
 
 Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmıştır. İş kuralı numaraları
@@ -17,9 +19,9 @@ Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmışt�
 | Konu | Nasıl sağlandı |
 | --- | --- |
 | Zaman | Servisler "şimdi"yi `ClockInterface`'ten alır; testlerde `FrozenClock` (16.11.2026 Pzt 08:00) elle ilerletilir. Gerçek saate bağlı test yoktur. |
-| Veri | Servis testleri **bellek içi sahte repository**'lerle çalışır (`tests/Support/InMemory`), gerçek JSON dosyalarına dokunmaz. |
-| Sahte repository'nin doğruluğu | `RepositoryContractTest` aynı senaryoları hem JSON hem bellek içi uygulamalarda çalıştırır (8 test). |
-| Eşzamanlılık | Yalnızca `ConcurrentBookingTest` gerçek JSON + `flock` kullanır (iki ayrı PHP süreci aynı veriyi görmeli); geçici klasörde. |
+| Veri | Servis testleri varsayılan olarak **bellek içi sahte repository**'lerle çalışır (`tests/Support/InMemory`), veritabanına dokunmaz. `composer test:mysql` (`TEST_STORAGE=mysql`) aynı testleri gerçek MySQL'de (`clinic_test` veritabanı) çalıştırır. |
+| Sahte repository'nin doğruluğu | `RepositoryContractTest` aynı senaryoları hem MySQL hem bellek içi uygulamada çalıştırır (6 senaryo, 2 uygulama). |
+| Eşzamanlılık | `ConcurrentBookingTest` (2 test) ve `RaceConditionTest` (7 test) **ayrı PHP süreçleriyle gerçek MySQL**'de çalışır; süreçlerin aynı veriyi ve aynı satır kilitlerini görmesi gerekir. |
 | Rastgelelik | Seed sabit tohumla (`mt_srand(2026)`) üretilir; testlerde rastgelelik yoktur (yalnızca dosya adı üretimi, sonucu kurala göre doğrulanır). |
 
 ## 1. Fonksiyonel gereksinimler (SRS §3)
@@ -35,9 +37,9 @@ Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmışt�
 | FR7 | Sekreter hesabını süper yöneticinin açması | ✅ | FR3 ile aynı gerekçe: sekreter hesabını süper yönetici açar. `SuperAdminTest::testStaffAccountValidation`, `testAdminUsernameIsReservedInTheDecoratedRepository`. |
 | FR8 | Sekreter yetkilendirme ve erişim kontrolü | ✅ | `AccessControlTest::testEachRoleIsLimitedToItsOwnPanels`, `testGuestIsRedirectedToLoginAndApiReturns401`, `SuperAdminTest::testOtherRolesCannotUseAdminEndpoints` |
 | FR9 | İptalde bekleme listesindeki sıradaki hastaya teklif; kabulde slot hâlâ boşsa randevu | ✅ | `WaitlistServiceTest::testCancellationOffersTheSlotToFirstPatientInQueue`, `testAcceptingOfferCreatesAppointment`, `testAcceptWhenSlotWasTakenMeanwhileKeepsPatientInQueue`, `testDeclinedOfferMovesToNextPatient`, `testExpiredOfferMovesToNextPatientAfter30Minutes` (**sınır: 29. dk geçerli, 31. dk düşer**), `testOfferRespectsDesiredDate`, `testNoOfferWhenQueueIsEmpty` |
-| FR10 | Eşzamanlı isteklerden yalnızca biri başarılı | ✅ | `ConcurrentBookingTest::testOnlyOneOfTwoSimultaneousRequestsIsAccepted` (iki ayrı PHP süreci), `testWithoutLockingBothRequestsAreWronglyAccepted` (kontrol), `AppointmentServiceTest::testSameSlotCannotBeBookedTwice` |
+| FR10 | Eşzamanlı isteklerden yalnızca biri başarılı | ✅ | `ConcurrentBookingTest::testOnlyOneOfTwoSimultaneousRequestsIsAccepted` (iki ayrı PHP süreci), `testWithoutLockingTheUniqueConstraintStillRejectsTheSecondRequest` (kontrol: kilitsiz ikinciyi UNIQUE kısıt durdurur), `RaceConditionTest::testTenSimultaneousRequestsForOneSlotProduceOneAppointment`, `testPatientCannotBookTwoDoctorsAtTheSameTime`, `AppointmentServiceTest::testSameSlotCannotBeBookedTwice` |
 | FR11 | Bekleme listesine kayıt | ✅ | `WaitlistServiceTest::testPatientCannotJoinSameDoctorsQueueTwice`, `RepositoryContractTest::testWaitlistQueueIsFifoWithIdAsTieBreaker` |
-| FR12 | Randevu tarih/saatini değiştirme (tutarlı güncelleme) | ✅ | `AppointmentServiceTest::testRescheduleBooksNewSlotAndCancelsOldOne`, `testFailedRescheduleKeepsOriginalAppointment`, `JsonStoreTest::testFailedTransactionRollsBackAllWrittenTables` |
+| FR12 | Randevu tarih/saatini değiştirme (tutarlı güncelleme) | ✅ | `AppointmentServiceTest::testRescheduleBooksNewSlotAndCancelsOldOne`, `testFailedRescheduleKeepsOriginalAppointment`, `PdoTransactionManagerTest::testFailureRollsBackEverythingIncludingNestedWork` |
 | FR13 | "Detay" düğmesiyle randevu ayrıntıları | ✅ | Detay sayfası (`/appointments/{id}`), geçmiş ve iptal edilen randevular dâhil. `AccessControlTest::testPatientOpensDetailsOfActiveAndCancelledAppointments`, `testDetailsOfSomeoneElsesAppointmentLookLikeAMissingPage`, `testPatientSeesOnlyOwnAppointments` |
 | FR14 | Sekreterin doktor takvim/müsaitlik yönetimi | ✅ | `ScheduleServiceTest`, `SlotGeneratorTest::testNoSlotsOnAFullDayTimeOff`, `testPartialDayExceptionRemovesOnlyOverlappingSlots` |
 | FR15 | Sekreterin bekleme kuyruğunu görüntülemesi | ✅ | `AccessControlTest::testEachRoleIsLimitedToItsOwnPanels` (`/secretary/waitlist`), `RepositoryContractTest::testWaitlistQueueIsFifoWithIdAsTieBreaker` (sıra numaraları) |
@@ -63,7 +65,7 @@ Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmışt�
 | İzin gününde slot üretilmemesi | `SlotGeneratorTest::testNoSlotsOnAFullDayTimeOff`, `testPartialDayExceptionRemovesOnlyOverlappingSlots`, `AppointmentServiceTest::testCannotBookOnDoctorsDayOff` | 14:00–15:30 istisnası: 13:30 var, 14:00 ve 15:00 yok, 15:30 var |
 | Öğle arasının atlanması | `SlotGeneratorTest::testLunchBreakIsSkipped`, `testSlotNeverCrossesTheEndOfAWorkingBlock` | 40 dk slot: 11:00 son slot, 11:40 (12:20'ye taşar) üretilmez |
 | İptalde sıradaki hastaya teklif | `WaitlistServiceTest` (8 test) | 30 dk teklif: 29. dk geçerli, 31. dk düşer ve sıradakine geçer |
-| İki eşzamanlı istekten yalnızca birinin kabulü | `ConcurrentBookingTest` (2 test) | Kayıt 300 ms geciktirilir; kilitli: `BOOKED`+`TAKEN`, kilitsiz: ikisine de "alındı" |
+| İki eşzamanlı istekten yalnızca birinin kabulü | `ConcurrentBookingTest` (2 test), `RaceConditionTest` (7 test) | Kayıt 300 ms geciktirilir; kilitli: `BOOKED`+`TAKEN`, kilitsiz: `BOOKED`+`TAKEN-UNIQUE` (ikincisini slot kontrolü değil UNIQUE kısıt durdurur) |
 
 ## 4. İş kuralları (docs/tasarim.md §1.6)
 
@@ -114,11 +116,15 @@ Sunumda tekrarlamak için (ör. M1): `src/Service/SlotGenerator.php` içinde `if
 | CSRF | `CsrfMiddlewareTest` (4), `AccessControlTest::testPostWithoutCsrfTokenIsRejected` |
 | Çıktı kaçışı (XSS) | `ViewTest::testOutputIsEscapedAndWrappedInLayout`, `RouterTest::testUnknownPathThrows404WithoutEchoingThePath` |
 | Güvenli dosya yükleme | `ProfilePhotoServiceTest` (4: içerik kontrolü, 2 MB sınırı, rastgele ad, yetki) |
-| Transaction / rollback | `JsonStoreTest::testFailedTransactionRollsBackAllWrittenTables` |
+| Transaction / rollback | `PdoTransactionManagerTest` (4: `testFailureRollsBackEverythingIncludingNestedWork`, `testSuccessIsCommittedAndResultReturned`, `testDeadlockVictimIsRetriedFromTheBeginning`, `testRetriesAreLimitedAndOtherErrorsAreNotRetried`) |
+| Veritabanı şeması | `DatabaseSchemaTest` (7: tek seferlik migration, UNIQUE ile slotta tek aktif randevu, CHECK ve yabancı anahtar kısıtları), `SchemaFileTest` (`schema.sql` migration'larla aynı) |
 | Yerleşik süper yönetici | `SuperAdminTest` (10) |
 | Altyapı | `ContainerTest` (4), `RouterTest` (7), `RequestTest` (3), `ViewTest` (3), `ClockTest` (1), `EventDispatcherTest` (2) |
 
-## 7. Elle (HTTP) yapılan uçtan uca kontroller — 10.11.2026
+> Not: Bu deney Aşama 2'de (JSON katmanı, 93 test) yapıldı; kural kodu (servisler) Aşama 3'te değişmedi. Aşama 3'teki
+> kilit kaldırma deneyi için bkz. [`test-raporu.md`](test-raporu.md).
+
+## 7. Elle (HTTP) yapılan uçtan uca kontroller — 10.11.2026 (Aşama 2, JSON katmanı)
 
 Docker'daki Apache üzerinde `curl` ile, seed verisiyle:
 
@@ -126,7 +132,7 @@ Docker'daki Apache üzerinde `curl` ile, seed verisiyle:
 - Hatalı kayıt formu: alan hataları gösterildi, girilen ad korundu; geçerli kayıt → randevu sayfası (PRG).
 - Aynı slotu ikinci hasta alamadı ("Seçtiğiniz saat az önce doldu"); başka hastanın randevusu iptal edilemedi.
 - Sekreter iptali → bekleme listesindeki ilk hastaya teklif → hasta kabulü → randevu oluştu.
-- Bozuk JSON veri dosyası → kullanıcıya yalnızca "Beklenmeyen bir hata oluştu" (500); yığın izi `storage/logs/app.log`'da.
+- (Aşama 2) Bozuk JSON veri dosyası → kullanıcıya yalnızca "Beklenmeyen bir hata oluştu" (500); yığın izi `storage/logs/app.log`'da.
 - Profil fotoğrafı: PHP içerikli `.png` reddedildi; gerçek PNG rastgele adla kaydedildi; başka hasta 403.
 - JSON ile poliklinik oluşturma: 201, aynı ad 422, CSRF jetonsuz 403.
 
