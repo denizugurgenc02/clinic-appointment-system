@@ -70,7 +70,8 @@ final class PdoWaitlistRepository implements WaitlistRepositoryInterface
 
     public function waitingQueue(int $doctorId): array
     {
-        // Kilit: teklif yazılırken hasta aynı anda sıradan çıkamaz
+        // Kilit: teklif yazılırken hasta aynı anda sıradan çıkamaz. Yabancı anahtar denetimi bunu çoğu durumda
+        // dolaylı olarak da engeller; doğruluk o yan etkiye bırakılmasın diye kilit burada açıkça istenir
         return $this->entries(
             self::SELECT . " WHERE w.doctor_id = ? AND w.status = 'waiting' ORDER BY w.created_at, w.id" . $this->db->lock('w'),
             [$doctorId],
