@@ -1,2 +1,7 @@
-# Kabuk betikleri Linux konteynerinde çalışır: her zaman LF satır sonu
-*.sh text eol=lf
+# Satır sonları her bilgisayarda LF: PSR-12 denetimi, testler ve konteyner betikleri buna bağlı.
+* text=auto eol=lf
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.webp binary
