@@ -26,6 +26,7 @@ dosyada, etkileşim etkileşim kayıt altındadır. Her etkileşimde şunlar yaz
 | [#004](ai-gunlugu/004-10.11.2026.md) | 10.11.2026 | Eren | Claude Code (Opus 5.5) | Tasarımın netleştirilmesi, Aşama 2 prototipinin geliştirilmesi, Phase-2 isterlerine uyum | `asama-2/prototip` |
 | [#005](ai-gunlugu/005-24.11.2026.md) | 24.11.2026 | Eren | Claude Code (Opus 5.5) | Hocanın istediği toplu proje dokümanı | `docs/proje-dokumani.md` |
 | [#006](ai-gunlugu/006-15.12.2026.md) | 15.12.2026 | Deniz | Claude Code (Opus 5.5) | Aşama 3 isterleri, SRS güncellemesi, MySQL'e geçiş planı | FR3, FR6, FR7, FR11, FR13, FR18, NFR4, NFR5 |
+| [#007](ai-gunlugu/007-15.12.2026.md) | 15.12.2026 | Deniz | Claude Code (Opus 5.5) | Şemanın doğrulanması, JSON'dan MySQL'e geçiş, yarış durumu testleri | Aşama 3 planı 2-4 |
 
 > Eski tek dosyalı günlükteki kayıtlar 3, 5, 6, 7, 8 ve 9 numaralıydı; 1, 2 ve 4 numaralı kayıtlar o dosyada da yoktu.
 > Kayıtlar içerikleri değiştirilmeden oturumlara taşındı.
@@ -42,5 +43,6 @@ dosyada, etkileşim etkileşim kayıt altındadır. Her etkileşimde şunlar yaz
 | #004 | Kilitsiz karşılaştırma testi "2 randevu oluşur" varsayıyordu; ara sıra 1 çıktı (kayıp güncelleme) | Testin tekrar tekrar çalıştırılması | Testin iddiası doğru davranışa göre düzeltildi |
 | #004 | JSON isteklerinde PHP'nin `Content-Type` başlığını `HTTP_` öneki olmadan verdiği gözden kaçtı | HTTP denemesinde JSON yerine yönlendirme yanıtı geldi | `Request` düzeltildi |
 | #004 | Doktor ekranına enum'u dizi anahtarı yapan işlevsiz bir satır yazıldı (çalışınca fatal error verirdi) | Kod gözden geçirme | Satır silindi |
+| #007 | İki yarış testi, sınadığı kilit kaldırıldığında da geçiyordu | Kilitleri tek tek kaldırma deneyi | Süreçler kaydırılarak başlatıldı; teklif süresi kilidi kaldırılınca test artık kırılıyor |
 
 Ayrıntılar ve diğer kayıtlar ilgili oturum dosyalarındadır.
