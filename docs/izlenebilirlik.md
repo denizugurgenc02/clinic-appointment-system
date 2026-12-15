@@ -53,7 +53,7 @@ Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmışt�
 | NFR1 | Rol tabanlı yetkilendirme, yetkisiz erişim %100 engellenir | ✅ | `AccessControlTest` (6 test: 11 rol/sayfa kombinasyonu, URL'deki id ile başkasının randevusu, CSRF), `SuperAdminTest::testOtherRolesCannotUseAdminEndpoints`, `AppointmentServiceTest::testPatientCannotCancelSomeoneElsesAppointment` |
 | NFR2 | Parolalar açık metin saklanmaz (bcrypt/Argon2id) | ✅ | `AuthServiceTest::testRegisterHashesPasswordAndLogsPatientIn` (`password_hash` / `password_verify`); süper yönetici şifresi de koda yalnızca hash olarak yazılır |
 | NFR3 | Doğru HTTP durum kodları | ✅ | `RouterTest::testUnknownPathThrows404WithoutEchoingThePath` (404), `testWrongMethodThrows405WithAllowHeader` (405), `AccessControlTest` (302/401/403), `SuperAdminTest::testAdminCreatesDepartmentViaJsonAndDuplicateIsRejected` (201/422) |
-| NFR4 | 100 eşzamanlı girişte ≤ 3 sn | ⏳ Ölçülmedi | Yük testi Aşama 2 kapsamında yapılmadı. |
+| NFR4 | 100 eşzamanlı girişte ≤ 3 sn | ⚠️ Ölçüldü, eşik tutmadı | `bin/load-login.sh` (100 eşzamanlı giriş, yönlendirme dâhil), geliştirme bilgisayarında Docker üzerinde, 5 tur: **başarı %100**; 3 sn içinde biten oran **%75–86** (hedef en az %90); ortalama 2,4–2,5 sn, en yavaş 3,3–4,6 sn. Aynı yükte girişsiz sayfalar 0,1–0,2 sn'de döndüğü için gecikmenin giriş sayfasına özgü olduğu görülüyor; nedeni (parola özeti hesabı, Apache işçi sayısı, istemci yükü) araştırılmadı. Ölçüm bu makineye ve tek istemciye bağlıdır. |
 | NFR5 | Parola 6 ayda bir süresi dolar | ✅ | Süre dolunca yalnızca parola ekranı ve çıkış açılır; süre dolmadan 14 gün önce uyarı verilir; süper yönetici kapsam dışı (`.env`). `PasswordPolicyTest::testPasswordExpiresExactlySixMonthsAfterItWasSet` (**sınır: 1 sn kala geçerli, 6. ayın dolduğu an süresi bitmiş**), `testCreationDateIsUsedWhenPasswordWasNeverChanged`, `testSuperAdminAndAccountsWithoutDatesNeverExpire`, `testWarningStartsTwoWeeksBeforeExpiry`, `AuthServiceTest::testChangingThePasswordRestartsTheSixMonthPeriod`, `testInvalidPasswordChangesAreRejectedPerField`, `AccessControlTest::testExpiredPasswordLimitsEveryRoleToThePasswordPageAndLogout`, `testExpiredPasswordBlocksStateChangingRequestsToo`, `testChangingTheExpiredPasswordOverHttpRestoresAccess`, `testWarningShowsOnlyInTheLastTwoWeeks`, `testSuperAdminPasswordNeverExpires` |
 
 ## 3. Çekirdek problem — sunumda kanıtlanacaklar
@@ -131,4 +131,4 @@ Docker'daki Apache üzerinde `curl` ile, seed verisiyle:
 - JSON ile poliklinik oluşturma: 201, aynı ad 422, CSRF jetonsuz 403.
 
 **Yapılmayanlar:** 375 px genişlikte görsel kontrol bir tarayıcıda yapılmadı (Bootstrap grid ile mobil öncelikli
-yazıldı; tablolar `table-responsive` içinde). NFR4 yük testi yapılmadı.
+yazıldı; tablolar `table-responsive` içinde). NFR4 ölçüldü ama eşik tutmadı (yukarıdaki tabloya bakın).
