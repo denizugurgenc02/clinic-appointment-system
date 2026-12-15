@@ -54,7 +54,7 @@ Gereksinim numaraları [`srs.md`](srs.md) (sürüm 2.0) belgesinden alınmışt�
 | NFR2 | Parolalar açık metin saklanmaz (bcrypt/Argon2id) | ✅ | `AuthServiceTest::testRegisterHashesPasswordAndLogsPatientIn` (`password_hash` / `password_verify`); süper yönetici şifresi de koda yalnızca hash olarak yazılır |
 | NFR3 | Doğru HTTP durum kodları | ✅ | `RouterTest::testUnknownPathThrows404WithoutEchoingThePath` (404), `testWrongMethodThrows405WithAllowHeader` (405), `AccessControlTest` (302/401/403), `SuperAdminTest::testAdminCreatesDepartmentViaJsonAndDuplicateIsRejected` (201/422) |
 | NFR4 | 100 eşzamanlı girişte ≤ 3 sn | ⏳ Ölçülmedi | Yük testi Aşama 2 kapsamında yapılmadı. |
-| NFR5 | Parola 6 ayda bir süresi dolar | ❌ Yok | Parola değiştirme ve süre dolumu Aşama 2'de yapılmadı. |
+| NFR5 | Parola 6 ayda bir süresi dolar | ✅ | Süre dolunca yalnızca parola ekranı ve çıkış açılır; süre dolmadan 14 gün önce uyarı verilir; süper yönetici kapsam dışı (`.env`). `PasswordPolicyTest::testPasswordExpiresExactlySixMonthsAfterItWasSet` (**sınır: 1 sn kala geçerli, 6. ayın dolduğu an süresi bitmiş**), `testCreationDateIsUsedWhenPasswordWasNeverChanged`, `testSuperAdminAndAccountsWithoutDatesNeverExpire`, `testWarningStartsTwoWeeksBeforeExpiry`, `AuthServiceTest::testChangingThePasswordRestartsTheSixMonthPeriod`, `testInvalidPasswordChangesAreRejectedPerField`, `AccessControlTest::testExpiredPasswordLimitsEveryRoleToThePasswordPageAndLogout`, `testExpiredPasswordBlocksStateChangingRequestsToo`, `testChangingTheExpiredPasswordOverHttpRestoresAccess`, `testWarningShowsOnlyInTheLastTwoWeeks`, `testSuperAdminPasswordNeverExpires` |
 
 ## 3. Çekirdek problem — sunumda kanıtlanacaklar
 

@@ -26,7 +26,7 @@ dosyada, etkileşim etkileşim kayıt altındadır. Her etkileşimde şunlar yaz
 | [#004](ai-gunlugu/004-10.11.2026.md) | 10.11.2026 | Eren | Claude Code (Opus 5.5) | Tasarımın netleştirilmesi, Aşama 2 prototipinin geliştirilmesi, Phase-2 isterlerine uyum | `asama-2/prototip` |
 | [#005](ai-gunlugu/005-24.11.2026.md) | 24.11.2026 | Eren | Claude Code (Opus 5.5) | Hocanın istediği toplu proje dokümanı | `docs/proje-dokumani.md` |
 | [#006](ai-gunlugu/006-15.12.2026.md) | 15.12.2026 | Deniz | Claude Code (Opus 5.5) | Aşama 3 isterleri, SRS güncellemesi, MySQL'e geçiş planı | FR3, FR6, FR7, FR11, FR13, FR18, NFR4, NFR5 |
-| [#007](ai-gunlugu/007-15.12.2026.md) | 15.12.2026 | Deniz | Claude Code (Opus 5.5) | Şemanın doğrulanması, JSON'dan MySQL'e geçiş, yarış durumu testleri, doktorun takvim ekranı, randevu detayı | FR6, FR10, FR13, FR18 |
+| [#007](ai-gunlugu/007-15.12.2026.md) | 15.12.2026 | Deniz | Claude Code (Opus 5.5) | Şemanın doğrulanması, JSON'dan MySQL'e geçiş, yarış durumu testleri, doktorun takvim ekranı, randevu detayı, parola süresi | FR6, FR10, FR13, FR18, NFR5 |
 
 > Eski tek dosyalı günlükteki kayıtlar 3, 5, 6, 7, 8 ve 9 numaralıydı; 1, 2 ve 4 numaralı kayıtlar o dosyada da yoktu.
 > Kayıtlar içerikleri değiştirilmeden oturumlara taşındı.
