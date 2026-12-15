@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Core\Clock\ClockInterface;
 use App\Core\Config;
 use App\Core\Container;
+use App\Core\Database\ConnectionFactory;
+use App\Core\Database\Migrator;
 use App\Core\Event\EventDispatcher;
 use App\Repository\BuiltIn\SuperAdminUserRepository;
 use App\Repository\Contract\AppointmentRepositoryInterface;
@@ -44,6 +46,21 @@ use App\Service\WaitlistService;
 
 return static function (Container $c, Config $config): void {
     $dataDir = $config->string('paths.data');
+
+    // --- Veritabanı ----------------------------------------------------------------------
+    // Bağlantı ilk kullanımda kurulur; bir istekte tek bağlantı paylaşılır (transaction için şart)
+    $c->singleton(PDO::class, static fn (): PDO => ConnectionFactory::create(
+        $config->string('database.host'),
+        $config->int('database.port', 3306),
+        $config->string('database.name'),
+        $config->string('database.user'),
+        $config->string('database.password'),
+    ));
+
+    $c->singleton(Migrator::class, static fn (Container $c): Migrator => new Migrator(
+        $c->get(PDO::class),
+        dirname(__DIR__) . '/database/migrations',
+    ));
 
     // --- Veri katmanı (Aşama 2: JSON) ---------------------------------------------------
     $c->singleton(JsonStore::class, static fn (): JsonStore => new JsonStore($dataDir));
