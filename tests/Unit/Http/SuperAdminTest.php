@@ -126,7 +126,7 @@ final class SuperAdminTest extends AppTestCase
         $admin = $this->get(ClinicAdminService::class);
 
         $doctor = $admin->createDoctor('Yeni Doktor', 'yeni.doktor@klinik.test', 'Doktor123', (int) $department->id, 'Uzm. Dr.', 20);
-        $this->get(\App\Service\ScheduleService::class)->addRow($doctor->id(), 2, '09:00', '10:00');
+        $this->get(\App\Service\ScheduleService::class)->addRow($doctor->id(), 2, '09:00', '10:00', $doctor);
         $appointment = $this->get(AppointmentService::class)->book($this->patient()->id(), $doctor->id(), self::at('2026-11-17 09:20'));
 
         self::assertSame('Dermatoloji', $this->get(DoctorRepositoryInterface::class)->find($doctor->id())?->departmentName);

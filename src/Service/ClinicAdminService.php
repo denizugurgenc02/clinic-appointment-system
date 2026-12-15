@@ -77,7 +77,7 @@ final class ClinicAdminService
         int $slotMinutes,
     ): Doctor {
         $errors = $this->validateAccount($name, $email, $password);
-        if ($slotMinutes < 5 || $slotMinutes > 120) {
+        if (!Doctor::isValidSlotLength($slotMinutes)) {
             $errors['slot_minutes'] = 'Randevu süresi 5-120 dakika olmalı.';
         }
         if (mb_strlen(trim($title)) > 50) {

@@ -7,6 +7,7 @@ use App\Controller\ApiController;
 use App\Controller\AppointmentController;
 use App\Controller\AuthController;
 use App\Controller\DoctorPanelController;
+use App\Controller\DoctorScheduleController;
 use App\Controller\HealthController;
 use App\Controller\HomeController;
 use App\Controller\ProfileController;
@@ -64,6 +65,10 @@ return static function (Router $router): void {
     // --- Doktor ---------------------------------------------------------------------------
     $router->get('/doctor', [DoctorPanelController::class, 'index'])->middleware(RequireDoctor::class);
     $router->post('/doctor/appointments/{id}/status', [DoctorPanelController::class, 'updateStatus'])->middleware(RequireDoctor::class);
+    $router->get('/doctor/schedule', [DoctorScheduleController::class, 'show'])->middleware(RequireDoctor::class);
+    $router->post('/doctor/schedule/rows', [DoctorScheduleController::class, 'addRow'])->middleware(RequireDoctor::class);
+    $router->post('/doctor/schedule/rows/{id}/delete', [DoctorScheduleController::class, 'deleteRow'])->middleware(RequireDoctor::class);
+    $router->post('/doctor/schedule/slot-minutes', [DoctorScheduleController::class, 'changeSlotMinutes'])->middleware(RequireDoctor::class);
 
     // --- Sekreter -------------------------------------------------------------------------
     $router->get('/secretary', [SecretaryController::class, 'index'])->middleware(RequireSecretary::class);
@@ -75,6 +80,7 @@ return static function (Router $router): void {
     $router->get('/secretary/doctors/{id}', [ScheduleController::class, 'show'])->middleware(RequireSecretary::class);
     $router->post('/secretary/doctors/{id}/schedules', [ScheduleController::class, 'addRow'])->middleware(RequireSecretary::class);
     $router->post('/secretary/schedules/{id}/delete', [ScheduleController::class, 'deleteRow'])->middleware(RequireSecretary::class);
+    $router->post('/secretary/doctors/{id}/slot-minutes', [ScheduleController::class, 'changeSlotMinutes'])->middleware(RequireSecretary::class);
     $router->post('/secretary/doctors/{id}/time-off', [ScheduleController::class, 'addTimeOff'])->middleware(RequireSecretary::class);
     $router->post('/secretary/time-off/{id}/delete', [ScheduleController::class, 'deleteTimeOff'])->middleware(RequireSecretary::class);
 

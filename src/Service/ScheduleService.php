@@ -6,20 +6,27 @@ namespace App\Service;
 
 use App\Core\Clock\ClockInterface;
 use App\Model\Appointment;
+use App\Model\Doctor;
+use App\Model\Enum\UserRole;
 use App\Model\Schedule;
 use App\Model\TimeOff;
+use App\Model\User;
 use App\Repository\Contract\AppointmentRepositoryInterface;
 use App\Repository\Contract\DoctorRepositoryInterface;
 use App\Repository\Contract\ScheduleRepositoryInterface;
 use App\Repository\Contract\TimeOffRepositoryInterface;
 use App\Repository\Contract\TransactionManagerInterface;
+use App\Service\Exception\AccessDeniedException;
 use App\Service\Exception\DomainRuleException;
 use App\Service\Exception\NotFoundException;
 use App\Service\Exception\ValidationException;
 use DateTimeImmutable;
 
 /**
- * Sekreterin doktor çalışma takvimini ve izinlerini yönetmesi.
+ * Doktor çalışma takvimi, randevu süresi ve izinler.
+ *
+ * Yetki: sekreter tüm doktorların, doktor yalnızca kendi takvimini ve randevu süresini değiştirir (FR6, FR18).
+ * İzinleri yalnızca sekreter yönetir (FR14); bu kural rota düzeyinde uygulanır.
  */
 final class ScheduleService
 {
@@ -56,8 +63,10 @@ final class ScheduleService
         ));
     }
 
-    public function addRow(int $doctorId, int $dayOfWeek, string $startTime, string $endTime): Schedule
+    public function addRow(int $doctorId, int $dayOfWeek, string $startTime, string $endTime, User $actor): Schedule
     {
+        $this->assertCanManage($doctorId, $actor);
+
         $errors = [];
         if ($dayOfWeek < 1 || $dayOfWeek > 7) {
             $errors['day_of_week'] = 'Geçerli bir gün seçin.';
@@ -94,13 +103,38 @@ final class ScheduleService
         });
     }
 
-    public function deleteRow(int $scheduleId): Schedule
+    public function deleteRow(int $scheduleId, User $actor): Schedule
     {
-        return $this->tx->run(function () use ($scheduleId): Schedule {
+        return $this->tx->run(function () use ($scheduleId, $actor): Schedule {
             $row = $this->schedules->find($scheduleId) ?? throw new NotFoundException('Takvim satırı bulunamadı.');
+            $this->assertCanManage($row->doctorId, $actor);
             $this->schedules->delete($scheduleId);
 
             return $row;
+        });
+    }
+
+    /**
+     * Yeni süre yalnızca bundan sonra üretilen slotları etkiler; alınmış randevuların saati değişmez (FR6).
+     */
+    public function changeSlotMinutes(int $doctorId, int $minutes, User $actor): Doctor
+    {
+        $this->assertCanManage($doctorId, $actor);
+
+        if (!Doctor::isValidSlotLength($minutes)) {
+            throw new ValidationException(['slot_minutes' => sprintf(
+                'Randevu süresi %d-%d dakika olmalı.',
+                Doctor::MIN_SLOT_MINUTES,
+                Doctor::MAX_SLOT_MINUTES,
+            )]);
+        }
+
+        return $this->tx->run(function () use ($doctorId, $minutes): Doctor {
+            $doctor = $this->doctors->find($doctorId) ?? throw new NotFoundException('Doktor bulunamadı.');
+            $this->doctors->updateSlotMinutes($doctorId, $minutes);
+            $doctor->slotMinutes = $minutes;
+
+            return $doctor;
         });
     }
 
@@ -138,5 +172,14 @@ final class ScheduleService
 
             return $timeOff;
         });
+    }
+
+    private function assertCanManage(int $doctorId, User $actor): void
+    {
+        $isOwnSchedule = $actor->is(UserRole::Doctor) && $actor->id === $doctorId;
+
+        if (!$isOwnSchedule && !$actor->is(UserRole::Secretary) && !$actor->hasFullAccess()) {
+            throw new AccessDeniedException('Yalnızca kendi çalışma takviminizi değiştirebilirsiniz.');
+        }
     }
 }

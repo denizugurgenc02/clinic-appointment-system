@@ -10,8 +10,10 @@ use App\Model\Enum\AppointmentStatus;
 use App\Model\Enum\UserRole;
 use App\Model\User;
 use App\Repository\Contract\AppointmentRepositoryInterface;
+use App\Repository\Contract\DoctorRepositoryInterface;
 use App\Repository\Contract\UserRepositoryInterface;
 use App\Service\AppointmentService;
+use App\Service\ScheduleService;
 use Tests\Support\AppTestCase;
 
 /**
@@ -67,6 +69,9 @@ final class AccessControlTest extends AppTestCase
             [$patient, '/doctor', 403],
             [$patient, '/reports/daily', 403],
             [$doctor, '/doctor', 200],
+            [$doctor, '/doctor/schedule', 200],
+            [$patient, '/doctor/schedule', 403],
+            [$secretary, '/doctor/schedule', 403],
             [$doctor, '/appointments', 403],
             [$doctor, '/secretary/doctors', 403],
             [$secretary, '/secretary', 200],
@@ -134,5 +139,28 @@ final class AccessControlTest extends AppTestCase
         self::assertCount(7, $data['days']);
         $tuesday = array_column($data['days'][1]['slots'], 'time');
         self::assertSame(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30'], $tuesday);
+    }
+
+    public function testDoctorEditsOwnScheduleOverHttpButNotAnothers(): void
+    {
+        $me = $this->doctor('Dr. Ben', rows: [[1, '09:00', '12:00']]);
+        $other = $this->doctor('Dr. Başka', rows: [[1, '09:00', '12:00']]);
+        $schedules = $this->get(ScheduleService::class);
+        $otherRowId = $schedules->schedules($other->id())[0]->id;
+
+        // Formla gelen doctor_id yok sayılır: doktor her zaman oturumdaki kullanıcıdır
+        $this->request('POST', '/doctor/schedule/slot-minutes', $me->id(), ['slot_minutes' => '45', 'doctor_id' => (string) $other->id()]);
+        $this->request('POST', '/doctor/schedule/rows', $me->id(), ['day_of_week' => '2', 'start_time' => '09:00', 'end_time' => '10:30']);
+        $this->request('POST', '/doctor/schedule/rows/' . $otherRowId . '/delete', $me->id());
+
+        $doctors = $this->get(DoctorRepositoryInterface::class);
+        self::assertSame(45, $doctors->find($me->id())?->slotMinutes);
+        self::assertSame(30, $doctors->find($other->id())?->slotMinutes);
+        self::assertCount(2, $schedules->schedules($me->id()));
+        self::assertCount(1, $schedules->schedules($other->id()), 'Başka doktorun satırı silinememeli');
+
+        $html = $this->request('GET', '/doctor/schedule', $me->id())->body();
+        self::assertStringContainsString('09:00 - 10:30', $html);
+        self::assertStringContainsString('value="45"', $html);
     }
 }

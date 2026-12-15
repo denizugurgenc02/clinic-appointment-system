@@ -19,4 +19,6 @@ interface DoctorRepositoryInterface
      * users + doctors satırlarını birlikte oluşturur.
      */
     public function create(Doctor $doctor): Doctor;
+
+    public function updateSlotMinutes(int $doctorId, int $minutes): void;
 }

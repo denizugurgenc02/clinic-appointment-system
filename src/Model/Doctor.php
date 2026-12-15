@@ -9,6 +9,10 @@ use DateTimeImmutable;
 
 final class Doctor extends User
 {
+    /** FR6: izin verilen randevu süresi (dakika). Veritabanında da CHECK ile denetlenir */
+    public const MIN_SLOT_MINUTES = 5;
+    public const MAX_SLOT_MINUTES = 120;
+
     public function __construct(
         ?int $id,
         string $name,
@@ -24,6 +28,11 @@ final class Doctor extends User
         public string $departmentName = '',
     ) {
         parent::__construct($id, $name, $email, $passwordHash, UserRole::Doctor, $photoPath, $createdAt);
+    }
+
+    public static function isValidSlotLength(int $minutes): bool
+    {
+        return $minutes >= self::MIN_SLOT_MINUTES && $minutes <= self::MAX_SLOT_MINUTES;
     }
 
     public function displayName(): string

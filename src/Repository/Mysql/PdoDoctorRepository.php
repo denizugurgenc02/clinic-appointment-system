@@ -49,6 +49,11 @@ final class PdoDoctorRepository implements DoctorRepositoryInterface
         return $doctor;
     }
 
+    public function updateSlotMinutes(int $doctorId, int $minutes): void
+    {
+        $this->db->execute('UPDATE doctors SET slot_minutes = ? WHERE user_id = ?', [$minutes, $doctorId]);
+    }
+
     /**
      * @param array<string, mixed> $row
      */

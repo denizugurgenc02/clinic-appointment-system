@@ -42,6 +42,14 @@ final class InMemoryDoctorRepository implements DoctorRepositoryInterface
         return $doctor;
     }
 
+    public function updateSlotMinutes(int $doctorId, int $minutes): void
+    {
+        $doctor = $this->db->users[$doctorId] ?? null;
+        if ($doctor instanceof Doctor) {
+            $doctor->slotMinutes = $minutes;
+        }
+    }
+
     /**
      * SQL uygulamasındaki doctors ⋈ departments birleşiminin karşılığı.
      */

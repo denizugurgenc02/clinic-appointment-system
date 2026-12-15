@@ -22,6 +22,7 @@ $menu = match ($currentUser?->role) {
     ],
     UserRole::Doctor => [
         '/doctor' => 'Günlük Liste',
+        '/doctor/schedule' => 'Takvimim',
     ],
     UserRole::Secretary => [
         '/secretary' => 'Randevular',

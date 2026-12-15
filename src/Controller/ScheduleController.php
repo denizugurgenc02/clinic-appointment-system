@@ -70,6 +70,7 @@ final class ScheduleController extends AbstractController
                 self::requireInt($request->input('day_of_week'), 'day_of_week'),
                 (string) $request->input('start_time'),
                 (string) $request->input('end_time'),
+                $this->user(),
             );
         } catch (DomainException $e) {
             return $this->failed($request, $e, '/secretary/doctors/' . $doctorId);
@@ -83,7 +84,7 @@ final class ScheduleController extends AbstractController
     public function deleteRow(Request $request): Response
     {
         try {
-            $row = $this->schedules->deleteRow(self::requireInt($request->param('id'), 'id'));
+            $row = $this->schedules->deleteRow(self::requireInt($request->param('id'), 'id'), $this->user());
         } catch (DomainException $e) {
             return $this->failed($request, $e, '/secretary/doctors');
         }
@@ -91,6 +92,21 @@ final class ScheduleController extends AbstractController
         $this->success('Çalışma satırı silindi. Mevcut randevular etkilenmez.');
 
         return $this->redirect('/secretary/doctors/' . $row->doctorId);
+    }
+
+    public function changeSlotMinutes(Request $request): Response
+    {
+        $doctorId = (int) self::toInt($request->param('id'));
+
+        try {
+            $doctor = $this->schedules->changeSlotMinutes($doctorId, (int) self::toInt($request->input('slot_minutes')), $this->user());
+        } catch (DomainException $e) {
+            return $this->failed($request, $e, '/secretary/doctors/' . $doctorId);
+        }
+
+        $this->success(sprintf('Randevu süresi %d dakika yapıldı. Alınmış randevular değişmez.', $doctor->slotMinutes));
+
+        return $this->redirect('/secretary/doctors/' . $doctorId);
     }
 
     public function addTimeOff(Request $request): Response
