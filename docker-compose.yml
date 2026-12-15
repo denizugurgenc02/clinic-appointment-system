@@ -12,5 +12,33 @@ services:
       # Boşsa config/app.php içindeki varsayılan (asdf1234) kullanılır
       SUPER_ADMIN_PASSWORD_HASH: ${SUPER_ADMIN_PASSWORD_HASH:-}
       APP_PORT: ${APP_PORT:-8000}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-clinic}
+      DB_USER: ${DB_USER:-clinic}
+      DB_PASSWORD: ${DB_PASSWORD:-clinic_local}
+    depends_on:
+      db:
+        condition: service_healthy
 
-# Aşama 3'te MySQL servisi (db) buraya eklenecek. Aşama 2'de veri storage/data/*.json dosyalarındadır.
+  db:
+    image: mysql:8.4
+    container_name: clinic_db
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_turkish_ci
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-clinic}
+      MYSQL_USER: ${DB_USER:-clinic}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-clinic_local}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_local}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 127.0.0.1: ilk kurulumdaki geçici sunucu TCP dinlemez, yani kurulum bitmeden "hazır" sayılmaz
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  db_data:

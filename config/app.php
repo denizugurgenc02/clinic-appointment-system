@@ -22,6 +22,15 @@ return [
     // Slot ızgarasında gösterilecek ileri hafta sayısı
     'booking_horizon_weeks' => 4,
 
+    // MySQL bağlantısı (docker-compose / .env). Şifrenin varsayılanı yoktur.
+    'database' => [
+        'host' => getenv('DB_HOST') ?: 'db',
+        'port' => (int) (getenv('DB_PORT') ?: 3306),
+        'name' => getenv('DB_NAME') ?: 'clinic',
+        'user' => getenv('DB_USER') ?: 'clinic',
+        'password' => getenv('DB_PASSWORD') ?: '',
+    ],
+
     'paths' => [
         // Aşama 2: JSON veri dosyaları (tarayıcıdan erişilemez)
         'data' => $root . '/storage/data',
