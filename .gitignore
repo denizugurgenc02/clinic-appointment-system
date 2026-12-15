@@ -9,8 +9,7 @@
 /.phpunit.cache/
 /coverage/
 
-# Runtime data (JSON veri dosyaları, loglar, yüklenen fotoğraflar)
-/storage/data/*
+# Runtime data (loglar, yüklenen fotoğraflar)
 /storage/logs/*
 /storage/uploads/*
 !/storage/**/.gitkeep

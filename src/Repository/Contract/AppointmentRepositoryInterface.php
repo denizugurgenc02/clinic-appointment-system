@@ -20,7 +20,7 @@ interface AppointmentRepositoryInterface
 
     /**
      * Doktorun [from, to) aralığıyla kesişen aktif (Booked) randevuları.
-     * Aşama 3: SELECT ... FOR UPDATE ile kilitlenerek okunur.
+     * Randevu alınırken doktor satırı zaten kilitlidir (DoctorRepositoryInterface::find).
      *
      * @return list<Appointment>
      */
@@ -34,7 +34,7 @@ interface AppointmentRepositoryInterface
     public function activeForPatientBetween(int $patientId, DateTimeImmutable $from, DateTimeImmutable $to): array;
 
     /**
-     * Randevu + hasta + doktor + poliklinik (Aşama 3'te JOIN). Başlangıca göre sıralı.
+     * Randevu + hasta + doktor + poliklinik (JOIN). Başlangıca göre sıralı.
      *
      * @return list<AppointmentDetails>
      */

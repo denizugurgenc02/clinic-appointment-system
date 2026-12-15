@@ -43,7 +43,7 @@ final class InMemoryDoctorRepository implements DoctorRepositoryInterface
     }
 
     /**
-     * JSON/SQL uygulamasındaki doctors ⋈ departments birleşiminin karşılığı.
+     * SQL uygulamasındaki doctors ⋈ departments birleşiminin karşılığı.
      */
     private function withDepartmentName(Doctor $doctor): Doctor
     {

@@ -30,6 +30,10 @@
     },
     "scripts": {
         "test": "phpunit",
+        "test:mysql": [
+            "@putenv TEST_STORAGE=mysql",
+            "phpunit"
+        ],
         "analyse": "phpstan analyse --memory-limit=512M",
         "lint": "phpcs",
         "lint-fix": "phpcbf",

@@ -19,7 +19,7 @@ use App\Service\Exception\ValidationException;
 /**
  * Süper yönetici işlemleri: poliklinik ekleme/güncelleme, doktor ve sekreter hesabı açma.
  *
- * Veriyi yalnızca repository arayüzleri üzerinden yazar; Aşama 3'te veritabanına geçildiğinde
+ * Veriyi yalnızca repository arayüzleri üzerinden yazar; veri kaynağı değişse de
  * bu sınıf değişmez (open-closed).
  */
 final class ClinicAdminService

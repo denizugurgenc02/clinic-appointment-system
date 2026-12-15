@@ -5,7 +5,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git unzip \
     && rm -rf /var/lib/apt/lists/*
 
-# Aşama 3'te MySQL bağlantısı için PDO sürücüsü şimdiden kurulu durur
+# MySQL bağlantısı için PDO sürücüsü
 RUN docker-php-ext-install pdo_mysql
 
 # .htaccess ile tüm istekleri public/index.php'ye yönlendirmek için

@@ -13,7 +13,7 @@ use DateTimeImmutable;
 
 /**
  * Günlük randevu raporu (sekreter). Liste, randevu + hasta + doktor + poliklinik
- * birleşiminden (Aşama 3'te JOIN) gelir; kapasite slot üreticisinden hesaplanır.
+ * birleşiminden (JOIN) gelir; kapasite slot üreticisinden hesaplanır.
  */
 final class ReportService
 {

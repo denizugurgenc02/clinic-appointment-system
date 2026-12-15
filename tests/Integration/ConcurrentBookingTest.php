@@ -13,16 +13,16 @@ use Tests\Support\AppTestCase;
  * Çekirdek problem 2 kanıtı: iki eşzamanlı randevu isteğinden yalnızca biri kabul edilir.
  *
  * İki AYRI PHP süreci (iki ayrı HTTP isteği gibi) aynı anda aynı doktorun aynı slotunu ister.
- * Kayıt adımı yapay olarak 300 ms geciktirilir; kilit olmasaydı ikisi de "boş" görüp kaydederdi.
+ * Kayıt adımı yapay olarak 300 ms geciktirilir; kilit olmasaydı ikisi de slotu "boş" görürdü.
  */
 final class ConcurrentBookingTest extends AppTestCase
 {
     private const SLOT = '2026-11-17 10:00';
 
     /**
-     * Alt süreçler aynı veriyi görmeli: gerçek JSON dosyaları (geçici klasörde) ve flock kilidi.
+     * Alt süreçler aynı veriyi görmeli: gerçek MySQL (test veritabanı) ve satır kilidi.
      */
-    protected function useJsonStorage(): bool
+    protected function useMysql(): bool
     {
         return true;
     }
@@ -37,7 +37,7 @@ final class ConcurrentBookingTest extends AppTestCase
         $processes = [];
 
         foreach ([$this->patient('Ayşe')->id(), $this->patient('Mehmet')->id()] as $patientId) {
-            $command = [PHP_BINARY, $script, $this->dataDir, (string) $patientId, (string) $doctorId, self::SLOT, $startAt, $useLock ? '1' : '0'];
+            $command = [PHP_BINARY, $script, (string) $patientId, (string) $doctorId, self::SLOT, $startAt, $useLock ? '1' : '0'];
             $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             self::assertIsResource($process);
             $processes[] = [$process, $pipes];
@@ -78,18 +78,17 @@ final class ConcurrentBookingTest extends AppTestCase
     }
 
     /**
-     * Karşılaştırma: kilit kaldırıldığında iki istek de "boş" görüp "kaydedildi" yanıtı alır.
-     * Sonuç zamanlamaya göre ya çift randevudur ya da son yazanın diğerinin kaydını ezmesidir
-     * (kayıp güncelleme: hasta randevusu olduğunu sanır ama kayıt yoktur). İkisi de hatadır.
-     * Bu test, yukarıdaki testin kilidi gerçekten sınadığını gösterir.
+     * Karşılaştırma: kilit kaldırıldığında iki istek de slotu "boş" görür ve ikisi de kaydetmeye çalışır.
+     * Bu kez ikincisini slot kontrolü değil, veritabanındaki UNIQUE kısıt durdurur (son savunma).
+     * Çıktının TAKEN yerine TAKEN-UNIQUE olması, yukarıdaki testin kilidi gerçekten sınadığını gösterir.
      */
-    public function testWithoutLockingBothRequestsAreWronglyAccepted(): void
+    public function testWithoutLockingTheUniqueConstraintStillRejectsTheSecondRequest(): void
     {
         $doctor = $this->doctor();
 
         $outputs = $this->bookSimultaneously($doctor->id(), useLock: false);
 
-        self::assertSame(['BOOKED', 'BOOKED'], $outputs, 'Kilitsiz: iki hastaya da "randevunuz alındı" denir');
-        self::assertGreaterThanOrEqual(1, $this->activeAppointmentsInSlot($doctor->id()));
+        self::assertSame(['BOOKED', 'TAKEN-UNIQUE'], $outputs);
+        self::assertSame(1, $this->activeAppointmentsInSlot($doctor->id()));
     }
 }

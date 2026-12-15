@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 /*
- * Örnek veri (Aşama 2: storage/data/*.json). Tüm tabloları SİLİP yeniden doldurur.
+ * Örnek veri. Veritabanını SİLİP şemayı baştan kurar ve yeniden doldurur.
  *
  *   docker compose exec app php bin/seed.php
+ *   docker compose exec app php bin/seed.php --if-empty   yalnızca veritabanı boşsa yükler (konteyner açılışı)
  *
  * Tarihler çalıştırıldığı güne göre üretilir; randevular gerçek takvim slotlarından seçilir.
  * Tüm hesapların şifresi: Klinik123!
@@ -13,6 +14,7 @@ declare(strict_types=1);
 
 use App\Core\Application;
 use App\Core\Clock\ClockInterface;
+use App\Core\Database\Migrator;
 use App\Model\Appointment;
 use App\Model\Department;
 use App\Model\Doctor;
@@ -33,7 +35,7 @@ use App\Repository\Contract\ScheduleRepositoryInterface;
 use App\Repository\Contract\TimeOffRepositoryInterface;
 use App\Repository\Contract\UserRepositoryInterface;
 use App\Repository\Contract\WaitlistRepositoryInterface;
-use App\Repository\Json\JsonStore;
+use App\Repository\Mysql\Database;
 use App\Service\SlotService;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -41,10 +43,25 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 $app = new Application(dirname(__DIR__));
 $c = $app->container();
 
-$store = $c->get(JsonStore::class);
-foreach (['users', 'patients', 'doctors', 'departments', 'schedules', 'time_off', 'appointments', 'waitlist'] as $table) {
-    $store->truncate($table);
+$option = $argv[1] ?? '';
+if (!in_array($option, ['', '--if-empty'], true)) {
+    fwrite(STDERR, "Bilinmeyen seçenek: {$option}\n");
+    exit(1);
 }
+
+if (
+    $option === '--if-empty'
+    && $c->get(Database::class)->one('SELECT id FROM users UNION ALL SELECT id FROM departments LIMIT 1') !== null
+) {
+    echo "Veritabanında kayıt var, örnek veri yüklenmedi.\n";
+    exit(0);
+}
+
+$c->get(Migrator::class)->fresh();
+
+// Tek transaction: hem hızlıdır hem de yarıda kalırsa yarım veri bırakmaz
+$pdo = $c->get(PDO::class);
+$pdo->beginTransaction();
 
 $now = $c->get(ClockInterface::class)->now();
 $slots = $c->get(SlotService::class);
@@ -245,9 +262,10 @@ $waitlist->save(new WaitlistEntry(null, $ali->id(), $zeynep->id(), null, Waitlis
 $waitlist->save(new WaitlistEntry(null, $deniz->id(), $zeynep->id(), $demoDay, WaitlistStatus::Waiting, $now->modify('-1 hours')));
 $waitlist->save(new WaitlistEntry(null, $burak->id(), $doctors['ahmet.celik']->id(), null, WaitlistStatus::Waiting, $now->modify('-30 minutes')));
 
+$pdo->commit();
+
 printf(
-    "Örnek veri yüklendi (%s):\n  %d poliklinik, %d doktor, 1 sekreter, %d hasta, %d randevu, 3 bekleme kaydı\n",
-    $store->directory(),
+    "Örnek veri yüklendi:\n  %d poliklinik, %d doktor, 1 sekreter, %d hasta, %d randevu, 3 bekleme kaydı\n",
     count($departments),
     count($doctors),
     count($patients),

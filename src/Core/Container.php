@@ -19,7 +19,7 @@ use ReflectionNamedType;
  *   otomatik üretilir (autowiring) ve istek boyunca paylaşılır.
  *
  * Arayüzler (ör. AppointmentRepositoryInterface) otomatik üretilemez; hangi
- * uygulamanın (JSON / MySQL) kullanılacağı config/services.php içinde bağlanır.
+ * uygulamanın kullanılacağı config/services.php içinde bağlanır.
  */
 final class Container
 {

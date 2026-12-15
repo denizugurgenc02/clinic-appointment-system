@@ -10,12 +10,12 @@ use App\Repository\Contract\UserRepositoryInterface;
 use DomainException;
 
 /**
- * Decorator: herhangi bir UserRepositoryInterface uygulamasını (JSON, ileride MySQL) sarar
+ * Decorator: herhangi bir UserRepositoryInterface uygulamasını sarar
  * ve yerleşik süper yönetici hesabını veri kaynağından bağımsız olarak ekler.
  *
  * - Diğer tüm kullanıcılar için çağrılar olduğu gibi içteki repository'ye iletilir.
  * - Süper yönetici veri kaynağına hiç yazılmaz; veritabanı boş olsa da giriş yapılabilir.
- * - id = 0 ayrılmıştır: JSON ve MySQL'de otomatik artan id'ler 1'den başlar, çakışma olmaz.
+ * - id = 0 ayrılmıştır: MySQL'de otomatik artan id'ler 1'den başlar, çakışma olmaz.
  *
  * Open-closed: mevcut repository'ler değiştirilmeden yeni davranış eklenir.
  */

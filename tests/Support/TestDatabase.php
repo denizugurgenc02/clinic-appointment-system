@@ -13,6 +13,8 @@ use PDO;
  */
 final class TestDatabase
 {
+    private static bool $schemaReady = false;
+
     public static function name(): string
     {
         return self::env('DB_NAME', 'clinic') . '_test';
@@ -37,6 +39,25 @@ final class TestDatabase
     public static function migrator(PDO $pdo): Migrator
     {
         return new Migrator($pdo, self::migrationsPath());
+    }
+
+    /**
+     * Boş ve güncel bir test veritabanı verir. Şema, süreç başına bir kez baştan kurulur;
+     * sonraki testlerde yalnızca satırlar silinir (tabloları yeniden kurmaktan çok daha hızlıdır).
+     */
+    public static function reset(PDO $pdo): void
+    {
+        if (!self::$schemaReady) {
+            self::migrator($pdo)->fresh();
+            self::$schemaReady = true;
+
+            return;
+        }
+
+        // Önce bağımlı tablolar: yabancı anahtarlar kapatılmadan silinebilir
+        foreach (['waitlist', 'appointments', 'time_off', 'schedules', 'doctors', 'patients', 'users', 'departments'] as $table) {
+            $pdo->exec("DELETE FROM {$table}");
+        }
     }
 
     private static function env(string $name, string $default): string

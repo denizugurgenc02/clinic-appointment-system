@@ -10,7 +10,7 @@ use Throwable;
 
 /**
  * Bellek içi transaction: dış işlem başında anlık görüntü alır, hata olursa geri yükler.
- * Tek süreçte çalıştığı için kilide gerek yoktur (eşzamanlılık, JSON uygulamasıyla ayrıca test edilir).
+ * Tek süreçte çalıştığı için kilide gerek yoktur (eşzamanlılık, MySQL ile ayrıca test edilir).
  */
 final class InMemoryTransactionManager implements TransactionManagerInterface
 {

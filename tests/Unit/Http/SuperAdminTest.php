@@ -137,7 +137,7 @@ final class SuperAdminTest extends AppTestCase
     public function testAdminUsernameIsReservedInTheDecoratedRepository(): void
     {
         $users = $this->get(UserRepositoryInterface::class);
-        self::assertInstanceOf(SuperAdminUserRepository::class, $users, 'JSON repository Decorator ile sarılı olmalı');
+        self::assertInstanceOf(SuperAdminUserRepository::class, $users, 'MySQL repository Decorator ile sarılı olmalı');
 
         $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('ayrılmıştır');

@@ -9,8 +9,10 @@ use Closure;
 /**
  * "Kontrol et + kaydet" işlemlerini atomik çalıştırır.
  *
- * - Aşama 2: FileLockTransactionManager -> flock(LOCK_EX) + hata olursa dosyaları geri yükleme
- * - Aşama 3: PdoTransactionManager      -> BEGIN / COMMIT / ROLLBACK
+ * Kural: işlem içinde find() ile okunan satır, işlem bitene kadar kilitli kalır. Aynı satırı isteyen
+ * ikinci işlem bekler ve sonra güncel veriyi görür. MySQL uygulaması: PdoTransactionManager.
+ *
+ * $work, deadlock durumunda baştan yeniden çalıştırılabilir; içinde veritabanı dışında yan etki olmamalıdır.
  *
  * İç içe çağrılar tek bir dış işlemin parçası sayılır.
  */

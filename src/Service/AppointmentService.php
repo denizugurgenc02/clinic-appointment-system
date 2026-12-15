@@ -26,7 +26,7 @@ use DateTimeImmutable;
  * Randevu alma, iptal, tarih değiştirme ve doktorun sonuç işaretlemesi.
  *
  * Çakışma önleme (çekirdek problem 2): "slot boş mu?" kontrolü ile kayıt aynı
- * transaction içinde yapılır. Aşama 2'de transaction bir dosya kilidi olduğu için
+ * transaction içinde yapılır. Doktor satırı kilitlendiği için
  * aynı anda gelen ikinci istek, birincisi bitene kadar bekler ve slotu dolu görür.
  *
  * İptal olayı (Observer): iptal kaydedildikten SONRA AppointmentCancelled yayınlanır;

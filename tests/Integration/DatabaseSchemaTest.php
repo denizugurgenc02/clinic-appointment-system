@@ -19,7 +19,7 @@ final class DatabaseSchemaTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = TestDatabase::connect();
-        TestDatabase::migrator($this->pdo)->fresh();
+        TestDatabase::reset($this->pdo);
 
         $this->pdo->exec("INSERT INTO departments (id, name) VALUES (1, 'Dahiliye')");
         $this->pdo->exec(

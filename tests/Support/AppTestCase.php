@@ -34,6 +34,7 @@ use Tests\Support\InMemory\InMemoryUserRepository;
 use Tests\Support\InMemory\InMemoryWaitlistRepository;
 use DateTimeImmutable;
 use FilesystemIterator;
+use PDO;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -43,11 +44,11 @@ use RecursiveIteratorIterator;
  * gerçek router/middleware/servisler), sabitlenmiş saat ile.
  *
  * Veri katmanı varsayılan olarak BELLEK İÇİ sahte repository'lerdir (tests/Support/InMemory):
- * testler dosyaya dokunmaz ve hızlıdır. Ayrı PHP süreçlerinin aynı veriyi görmesi gereken testler
- * (eşzamanlılık) useJsonStorage() ile gerçek JSON repository'lerini geçici bir klasörde kullanır.
+ * testler veritabanına dokunmaz ve hızlıdır. Ayrı PHP süreçlerinin aynı veriyi görmesi gereken testler
+ * (eşzamanlılık) useMysql() ile gerçek MySQL repository'lerini test veritabanında kullanır.
  *
- * Aynı servis kodunun iki farklı veri katmanıyla çalışması, Aşama 3'teki MySQL geçişinin
- * yalnızca repository bağlamasını değiştireceğinin de kanıtıdır.
+ * TEST_STORAGE=mysql ile (composer test:mysql) AYNI testlerin tümü MySQL üzerinde çalışır: servislerin veri
+ * katmanından bağımsız olduğunun ve MySQL uygulamasının aynı sonucu verdiğinin kanıtıdır.
  *
  * "Şimdi" varsayılan olarak 16.11.2026 Pazartesi 08:00'dir.
  */
@@ -62,11 +63,11 @@ abstract class AppTestCase extends TestCase
     protected InMemoryDatabase $memory;
 
     /**
-     * true: gerçek JSON repository'leri (geçici klasörde). Varsayılan: bellek içi.
+     * true: gerçek MySQL repository'leri (ayrı test veritabanında). Varsayılan: bellek içi.
      */
-    protected function useJsonStorage(): bool
+    protected function useMysql(): bool
     {
-        return false;
+        return getenv('TEST_STORAGE') === 'mysql';
     }
 
     protected function setUp(): void
@@ -77,18 +78,21 @@ abstract class AppTestCase extends TestCase
         $this->clock = FrozenClock::at(static::NOW);
         $this->app = new Application(self::rootPath(), [
             'debug' => true,
-            'paths' => ['data' => $this->dataDir, 'uploads' => $this->dataDir . '/uploads'],
+            'database' => ['name' => TestDatabase::name()],
+            'paths' => ['uploads' => $this->dataDir . '/uploads'],
         ], $this->clock);
         $this->container = $this->app->container();
         $this->memory = new InMemoryDatabase();
 
-        if (!$this->useJsonStorage()) {
+        if ($this->useMysql()) {
+            TestDatabase::reset($this->container->get(PDO::class));
+        } else {
             $this->bindInMemoryRepositories();
         }
     }
 
     /**
-     * config/services.php'deki JSON bağlamalarını bellek içi uygulamalarla değiştirir.
+     * config/services.php'deki MySQL bağlamalarını bellek içi uygulamalarla değiştirir.
      * Servisler henüz üretilmediği için (lazy) bütün zincir bu repository'lerle kurulur.
      */
     private function bindInMemoryRepositories(): void

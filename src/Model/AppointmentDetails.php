@@ -6,7 +6,7 @@ namespace App\Model;
 
 /**
  * Listeleme ve rapor ekranları için okuma modeli: randevu + hasta + doktor + poliklinik.
- * Aşama 3'te tek bir JOIN sorgusunun satırına karşılık gelir.
+ * Tek bir JOIN sorgusunun satırına karşılık gelir.
  */
 final class AppointmentDetails
 {

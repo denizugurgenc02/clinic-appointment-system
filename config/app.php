@@ -32,12 +32,10 @@ return [
     ],
 
     'paths' => [
-        // Aşama 2: JSON veri dosyaları (tarayıcıdan erişilemez)
-        'data' => $root . '/storage/data',
         'uploads' => $root . '/storage/uploads',
     ],
 
-    // Yerleşik süper yönetici: veri kaynağında (JSON / MySQL) kaydı olmasa da her zaman vardır.
+    // Yerleşik süper yönetici: veritabanında kaydı olmasa da her zaman vardır.
     // Koda düz şifre değil yalnızca hash'i yazılır. Varsayılan şifre: asdf1234
     // Üretimde SUPER_ADMIN_PASSWORD_HASH ortam değişkeniyle değiştirilmelidir.
     'super_admin' => [

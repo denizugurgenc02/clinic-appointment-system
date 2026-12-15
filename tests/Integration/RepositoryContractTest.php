@@ -2,27 +2,37 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit\Repository;
+namespace Tests\Integration;
 
 use App\Model\Appointment;
 use App\Model\AppointmentFilter;
 use App\Model\Department;
 use App\Model\Doctor;
 use App\Model\Enum\AppointmentStatus;
+use App\Model\Enum\UserRole;
 use App\Model\Enum\WaitlistStatus;
 use App\Model\Patient;
+use App\Model\Schedule;
+use App\Model\TimeOff;
+use App\Model\User;
 use App\Model\WaitlistEntry;
 use App\Repository\Contract\AppointmentRepositoryInterface;
 use App\Repository\Contract\DepartmentRepositoryInterface;
 use App\Repository\Contract\DoctorRepositoryInterface;
 use App\Repository\Contract\PatientRepositoryInterface;
+use App\Repository\Contract\ScheduleRepositoryInterface;
+use App\Repository\Contract\TimeOffRepositoryInterface;
+use App\Repository\Contract\UserRepositoryInterface;
 use App\Repository\Contract\WaitlistRepositoryInterface;
-use App\Repository\Json\JsonAppointmentRepository;
-use App\Repository\Json\JsonDepartmentRepository;
-use App\Repository\Json\JsonDoctorRepository;
-use App\Repository\Json\JsonPatientRepository;
-use App\Repository\Json\JsonStore;
-use App\Repository\Json\JsonWaitlistRepository;
+use App\Repository\Mysql\Database;
+use App\Repository\Mysql\PdoAppointmentRepository;
+use App\Repository\Mysql\PdoDepartmentRepository;
+use App\Repository\Mysql\PdoDoctorRepository;
+use App\Repository\Mysql\PdoPatientRepository;
+use App\Repository\Mysql\PdoScheduleRepository;
+use App\Repository\Mysql\PdoTimeOffRepository;
+use App\Repository\Mysql\PdoUserRepository;
+use App\Repository\Mysql\PdoWaitlistRepository;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,36 +41,41 @@ use Tests\Support\InMemory\InMemoryDatabase;
 use Tests\Support\InMemory\InMemoryDepartmentRepository;
 use Tests\Support\InMemory\InMemoryDoctorRepository;
 use Tests\Support\InMemory\InMemoryPatientRepository;
+use Tests\Support\InMemory\InMemoryScheduleRepository;
+use Tests\Support\InMemory\InMemoryTimeOffRepository;
+use Tests\Support\InMemory\InMemoryUserRepository;
 use Tests\Support\InMemory\InMemoryWaitlistRepository;
+use Tests\Support\TestDatabase;
 
 /**
- * Sözleşme testleri: aynı senaryolar hem JSON repository'lerine hem de testlerde kullanılan
+ * Sözleşme testleri: aynı senaryolar hem MySQL repository'lerine hem de testlerde kullanılan
  * bellek içi sahte repository'lere uygulanır. Servis testlerinin sahte repository ile verdiği
- * sonuçların gerçek uygulamayla aynı olduğunu güvenceye alır. Aşama 3'te MySQL uygulaması
- * da bu listeye eklenecektir.
+ * sonuçların gerçek uygulamayla aynı olduğunu güvenceye alır.
+ *
+ * @phpstan-type Repositories array{departments: DepartmentRepositoryInterface, doctors: DoctorRepositoryInterface, patients: PatientRepositoryInterface, users: UserRepositoryInterface, schedules: ScheduleRepositoryInterface, timeOffs: TimeOffRepositoryInterface, appointments: AppointmentRepositoryInterface, waitlist: WaitlistRepositoryInterface}
  */
 final class RepositoryContractTest extends TestCase
 {
-    /** @var list<string> */
-    private static array $tempDirs = [];
-
     /**
-     * @return array<string, array{0: callable(): array{departments: DepartmentRepositoryInterface, doctors: DoctorRepositoryInterface, patients: PatientRepositoryInterface, appointments: AppointmentRepositoryInterface, waitlist: WaitlistRepositoryInterface}}>
+     * @return array<string, array{0: callable(): Repositories}>
      */
     public static function implementations(): array
     {
         return [
-            'json' => [static function (): array {
-                $dir = sys_get_temp_dir() . '/contract-' . bin2hex(random_bytes(4));
-                self::$tempDirs[] = $dir;
-                $store = new JsonStore($dir);
+            'mysql' => [static function (): array {
+                $pdo = TestDatabase::connect();
+                TestDatabase::reset($pdo);
+                $db = new Database($pdo);
 
                 return [
-                    'departments' => new JsonDepartmentRepository($store),
-                    'doctors' => new JsonDoctorRepository($store),
-                    'patients' => new JsonPatientRepository($store),
-                    'appointments' => new JsonAppointmentRepository($store),
-                    'waitlist' => new JsonWaitlistRepository($store),
+                    'departments' => new PdoDepartmentRepository($db),
+                    'doctors' => new PdoDoctorRepository($db),
+                    'patients' => new PdoPatientRepository($db),
+                    'users' => new PdoUserRepository($db),
+                    'schedules' => new PdoScheduleRepository($db),
+                    'timeOffs' => new PdoTimeOffRepository($db),
+                    'appointments' => new PdoAppointmentRepository($db),
+                    'waitlist' => new PdoWaitlistRepository($db),
                 ];
             }],
             'bellek içi' => [static function (): array {
@@ -70,19 +85,14 @@ final class RepositoryContractTest extends TestCase
                     'departments' => new InMemoryDepartmentRepository($db),
                     'doctors' => new InMemoryDoctorRepository($db),
                     'patients' => new InMemoryPatientRepository($db),
+                    'users' => new InMemoryUserRepository($db),
+                    'schedules' => new InMemoryScheduleRepository($db),
+                    'timeOffs' => new InMemoryTimeOffRepository($db),
                     'appointments' => new InMemoryAppointmentRepository($db),
                     'waitlist' => new InMemoryWaitlistRepository($db),
                 ];
             }],
         ];
-    }
-
-    public static function tearDownAfterClass(): void
-    {
-        foreach (self::$tempDirs as $dir) {
-            array_map('unlink', array_filter(glob($dir . '/{,.}*', GLOB_BRACE) ?: [], 'is_file'));
-            @rmdir($dir);
-        }
     }
 
     /**
@@ -105,7 +115,7 @@ final class RepositoryContractTest extends TestCase
     }
 
     /**
-     * @param callable(): array{departments: DepartmentRepositoryInterface, doctors: DoctorRepositoryInterface, patients: PatientRepositoryInterface, appointments: AppointmentRepositoryInterface, waitlist: WaitlistRepositoryInterface} $factory
+     * @param callable(): Repositories $factory
      */
     #[DataProvider('implementations')]
     public function testAppointmentRoundTripAndActiveOverlapQuery(callable $factory): void
@@ -132,7 +142,7 @@ final class RepositoryContractTest extends TestCase
     }
 
     /**
-     * @param callable(): array{departments: DepartmentRepositoryInterface, doctors: DoctorRepositoryInterface, patients: PatientRepositoryInterface, appointments: AppointmentRepositoryInterface, waitlist: WaitlistRepositoryInterface} $factory
+     * @param callable(): Repositories $factory
      */
     #[DataProvider('implementations')]
     public function testSearchJoinsNamesAndAppliesFilters(callable $factory): void
@@ -153,7 +163,7 @@ final class RepositoryContractTest extends TestCase
     }
 
     /**
-     * @param callable(): array{departments: DepartmentRepositoryInterface, doctors: DoctorRepositoryInterface, patients: PatientRepositoryInterface, appointments: AppointmentRepositoryInterface, waitlist: WaitlistRepositoryInterface} $factory
+     * @param callable(): Repositories $factory
      */
     #[DataProvider('implementations')]
     public function testWaitlistQueueIsFifoWithIdAsTieBreaker(callable $factory): void
@@ -176,7 +186,7 @@ final class RepositoryContractTest extends TestCase
     }
 
     /**
-     * @param callable(): array{departments: DepartmentRepositoryInterface, doctors: DoctorRepositoryInterface, patients: PatientRepositoryInterface, appointments: AppointmentRepositoryInterface, waitlist: WaitlistRepositoryInterface} $factory
+     * @param callable(): Repositories $factory
      */
     #[DataProvider('implementations')]
     public function testDepartmentLookupIsCaseInsensitiveAndDoctorCarriesDepartmentName(callable $factory): void
@@ -188,5 +198,50 @@ final class RepositoryContractTest extends TestCase
         self::assertSame('Kardiyoloji', $r['doctors']->find($doctor->id())?->departmentName);
         self::assertCount(1, $r['doctors']->all($doctor->departmentId));
         self::assertSame([], $r['doctors']->all($doctor->departmentId + 99));
+    }
+
+    /**
+     * @param callable(): Repositories $factory
+     */
+    #[DataProvider('implementations')]
+    public function testSchedulesAndTimeOffsRoundTrip(callable $factory): void
+    {
+        $r = $factory();
+        [$doctor] = self::seed($r);
+        $afternoon = $r['schedules']->add(new Schedule(null, $doctor->id(), 1, '13:00', '17:00'));
+        $r['schedules']->add(new Schedule(null, $doctor->id(), 1, '09:00', '12:00'));
+
+        $hours = array_map(static fn (Schedule $s): string => $s->startTime . '-' . $s->endTime, $r['schedules']->forDoctor($doctor->id()));
+        self::assertSame(['09:00-12:00', '13:00-17:00'], $hours, 'Saat biçimi SS:DD, sıra başlangıca göre');
+
+        $r['schedules']->delete((int) $afternoon->id);
+        self::assertNull($r['schedules']->find((int) $afternoon->id));
+
+        $r['timeOffs']->add(new TimeOff(null, $doctor->id(), self::at('2026-11-17 14:00'), self::at('2026-11-17 16:00'), 'Toplantı'));
+        self::assertCount(1, $r['timeOffs']->forDoctor($doctor->id(), self::at('2026-11-17 15:30'), self::at('2026-11-17 18:00')));
+        self::assertSame([], $r['timeOffs']->forDoctor($doctor->id(), self::at('2026-11-17 16:00'), self::at('2026-11-17 18:00')), 'Bitiş anı dahil değil');
+    }
+
+    /**
+     * @param callable(): Repositories $factory
+     */
+    #[DataProvider('implementations')]
+    public function testUserLookupAndPatientSearchTreatInputAsPlainText(callable $factory): void
+    {
+        $r = $factory();
+        [, $ali] = self::seed($r);
+        $r['users']->create(new User(null, 'Fatma Koç', 'sekreter@k.test', 'h', UserRole::Secretary));
+        $r['users']->updatePhoto($ali->id(), 'foto.png');
+
+        self::assertSame(UserRole::Secretary, $r['users']->findByEmail(' SEKRETER@k.test ')?->role);
+        self::assertSame('foto.png', $r['patients']->find($ali->id())?->photoPath);
+        self::assertNull($r['patients']->find($ali->id() + 999));
+
+        self::assertCount(2, $r['patients']->search(null));
+        self::assertCount(1, $r['patients']->search(null, 1));
+        self::assertSame(['Ayşe Kaya'], array_map(static fn (Patient $p): string => $p->name, $r['patients']->search('0556')));
+        self::assertSame([], $r['patients']->search('%'), '% joker değil, düz karakterdir');
+        self::assertSame([], $r['patients']->search("' OR 1=1 -- "), 'SQL enjeksiyonu denemesi');
+        self::assertNull($r['users']->findByEmail("' OR 1=1 -- "));
     }
 }
