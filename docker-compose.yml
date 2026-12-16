@@ -24,12 +24,15 @@ services:
   db:
     image: mysql:8.4
     container_name: clinic_db
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-3306}:3306"
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_turkish_ci
     environment:
       MYSQL_DATABASE: ${DB_NAME:-clinic}
       MYSQL_USER: ${DB_USER:-clinic}
       MYSQL_PASSWORD: ${DB_PASSWORD:-clinic_local}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_local}
+      # Hoca isteği: root kullanıcısı, boş parola (yalnızca yerel geliştirme; port 127.0.0.1'e bağlı)
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
     volumes:
       - db_data:/var/lib/mysql
       - ./docker/mysql:/docker-entrypoint-initdb.d:ro
